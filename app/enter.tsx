@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Teacher } from "./ui/teacher";
 
 export function Enter({ title = "Mời em vào lớp", label = "Mã vào lớp" }) {
   const [code, setCode] = useState("");
@@ -20,10 +21,11 @@ export function Enter({ title = "Mời em vào lớp", label = "Mã vào lớp" 
     setBusy(false);
   }
   return (
-    <div className="app">
-      <main className="choose">
+    <div className="app door">
+      <main>
+        <Teacher phase="ready" listening={false} level={() => 0} />
         <h1>{title}</h1>
-        <form className="paper enter" onSubmit={submit}>
+        <form className="card enter" onSubmit={submit}>
           <label htmlFor="code">{label}</label>
           <input id="code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={60} />
           {error && <p className="alert" role="alert">{error}</p>}

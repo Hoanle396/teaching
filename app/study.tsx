@@ -13,9 +13,10 @@ import { MAX_STATEMENT, MODELS, type LessonProblem, type ModelId, type ProblemCh
 import { useTutor } from "../lib/use-tutor";
 import { ENGINES, SPEAKERS, unlockSpeech, type EngineId, type SpeakerId } from "../lib/voice";
 import { Exam, newPaper, toLesson, type Paper } from "./ui/exam";
-import { Home } from "./ui/home";
+import { Home, type Me } from "./ui/home";
 import { Lesson } from "./ui/lesson";
 import { MathText } from "./ui/math";
+import { Head, Shell, TABS, type Tab } from "./ui/shell";
 import { SolutionView } from "./ui/solution";
 
 type Step = "home" | "choose" | "solution" | "lesson" | "exam";
@@ -37,6 +38,8 @@ const greeting = (statement: string) => {
 
 export function Study({ models, engines }: { models: ModelId[]; engines: EngineId[] }) {
   const [step, setStep] = useState<Step>("home");
+  const [tab, setTab] = useState<Tab>("hom-nay");
+  const [me, setMe] = useState<Me | null>(null);
   const [back, setBack] = useState<Step>("home");
   const [reading, setReading] = useState(false);
   const [model, setModel] = useState<ModelId>(models[0] ?? "auto/chat:free");
@@ -77,6 +80,26 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
     setGrade(studentGrade());
     return () => job.current?.abort();
   }, []);
+
+  // Mục đang xem nằm trên địa chỉ, để nút quay lại của trình duyệt và đường dẫn từ trang khác hoạt động.
+  useEffect(() => {
+    const sync = () => setTab(TABS.find((t) => `#${t.id}` === location.hash)?.id ?? "hom-nay");
+    sync();
+    addEventListener("hashchange", sync);
+    return () => removeEventListener("hashchange", sync);
+  }, []);
+  async function reload() {
+    try { const res = await fetch(`/api/me?student=${studentId()}`); if (res.ok) setMe(await res.json()); } catch { /* mất mạng thì giữ số liệu cũ */ }
+  }
+  useEffect(() => { if (step === "home") void reload(); }, [step]);
+
+  function go(next: Tab) {
+    if (step === "lesson") leave(); else job.current?.abort();
+    setReading(false);
+    setError("");
+    setStep("home");
+    location.hash = next;
+  }
 
   function begin(): AbortController {
     job.current?.abort();
@@ -296,39 +319,39 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
   );
   const openSettings = () => settings.current?.showModal();
 
+  const due = me?.mistakes.filter((m) => m.due <= Date.now()).length ?? 0;
+  const frame = (content: React.ReactNode, slim = false) => <Shell tab={step === "exam" ? "luyen-de" : step === "home" ? tab : "hom-nay"} due={due} slim={slim} onGo={go} onSettings={openSettings}>{content}{dialog}</Shell>;
+
   if (step === "lesson" && problem) {
-    return <div className="app">
-      <Lesson tutor={tutor} problem={problem} solving={solving} canCutIn={engine !== "browser"} inspectors={inspectors} overheard={overheard} onLeave={leave} onSettings={openSettings} saved={noted} onSave={() => void note()} />
-      {dialog}
-    </div>;
+    return frame(<Lesson tutor={tutor} problem={problem} solving={solving} canCutIn={engine !== "browser"} inspectors={inspectors} overheard={overheard} onLeave={leave} saved={noted} onSave={() => void note()} />, true);
   }
 
   if (step === "solution" && problem) {
     const { image, statement } = problem;
-    return <div className="app"><SolutionView statement={statement} solution={problem.steps ?? null} check={problem.check ?? "none"} error={error} saved={noted} busy={busy} marking={marking}
+    return frame(<SolutionView statement={statement} solution={problem.steps ?? null} check={problem.check ?? "none"} error={error} saved={noted} busy={busy} marking={marking}
       onBack={() => { job.current?.abort(); setError(""); setStep(questions.length ? "choose" : "home"); }} onRetry={() => void explain(statement, image)}
       onLearn={() => void start(problem, "solution")}
       onAsk={(x, n) => void start({ ...problem, background: `Em đang đọc lời giải và dừng ở bước ${n}: "${x.title}". Nội dung bước: ${x.why} ${x.work}. Giải thích đúng bước này trước.`.slice(0, 3900) }, "solution", `Em chưa hiểu bước ${n}, "${x.title}". Thầy giải thích giúp em.`)}
       onAskMark={(line, why) => void start({ ...problem, background: `Thầy vừa chấm bài em. Dòng "${line}" chưa đúng: ${why}. Giúp em tự tìm ra lỗi ở dòng này.`.slice(0, 3900) }, "solution", `Dòng này của em sai ở đâu vậy thầy: ${line}`)}
-      onSimilar={() => void another()} onSave={() => void note()} onGrade={(work) => void mark(work)} />{dialog}</div>;
+      onSimilar={() => void another()} onSave={() => void note()} onGrade={(work) => void mark(work)} />);
   }
 
   if (step === "exam" && paper) {
-    return <div className="app"><Exam key={paper.startedAt} paper={paper} onChange={keepPaper}
+    return frame(<Exam key={paper.startedAt} paper={paper} onChange={keepPaper}
       onExit={() => { if (before) { keepPaper(before); setBefore(null); } else setStep("home"); }}
       onDone={(attempts) => void post("/api/me", { student: studentId(), attempts }).catch(() => {})}
       onSimilar={(ref) => openPaper(newPaper("similar", paper.exam, [similar(ref)]), before ?? paper)}
-      onTeach={(lesson) => void start({ ...lesson, grade: EXAMS[paper.exam].grade }, "exam")} />{dialog}</div>;
+      onTeach={(lesson) => void start({ ...lesson, grade: EXAMS[paper.exam].grade }, "exam")} />);
   }
 
   if (step === "choose") {
     const q = questions[picked], maths = /toán/i.test(q.subject), statement = q.statement.trim().slice(0, MAX_STATEMENT);
-    return (
-      <div className="app"><main className="choose">
-        <button className="quiet" onClick={() => setStep("home")}>← Gửi đề khác</button>
-        <h1>{questions.length > 1 ? "Em cần giúp câu nào?" : "Thầy đọc đề thế này đúng chưa?"}</h1>
+    return frame(
+      <main className="page">
+        <Head title={questions.length > 1 ? "Em cần giúp câu nào?" : "Thầy đọc đề thế này đúng chưa?"} onBack={() => setStep("home")} back="Gửi đề khác" />
+        <section className="card">
         {questions.length > 1 && <div className="labels">{questions.map((x, i) => <button key={i} aria-pressed={i === picked} onClick={() => { setPicked(i); setEditing(false); }}>{x.label}{x.form && <small>{x.form}</small>}</button>)}</div>}
-        <div className="paper">{(q.form || !maths) && <p className="part">{maths ? q.form : `${q.subject}${q.form ? `, ${q.form}` : ""}`}</p>}<p className="question"><MathText>{q.statement}</MathText></p></div>
+        <div>{(q.form || !maths) && <p className="part">{maths ? q.form : `${q.subject}${q.form ? `, ${q.form}` : ""}`}</p>}<p className="question"><MathText>{q.statement}</MathText></p></div>
         {!maths && <p className="alert">Câu này là môn {q.subject}. Thầy mới dạy được môn Toán nên chưa giúp em câu này được.</p>}
         {editing && <label className="edit">Sửa đề. Công thức nằm giữa hai dấu $
           <textarea rows={6} maxLength={MAX_STATEMENT} value={q.statement} onChange={(e) => setQuestions((all) => all.map((x, i) => (i === picked ? { ...x, statement: e.target.value } : x)))} /></label>}
@@ -338,13 +361,12 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
           <button onClick={() => setEditing((x) => !x)}>{editing ? "Xong phần sửa" : "Sửa đề"}</button>
           <label className="level">Em học lớp<select value={grade} onChange={(e) => { const g = Number(e.target.value) as Grade; setGrade(g); saveGrade(g); }}>{GRADES.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         </div>
-      </main>{dialog}</div>
+        </section>
+      </main>
     );
   }
 
-  return (
-    <div className="app">
-      <Home ready={ready} reading={reading} error={error} unfinished={paper && !paper.done ? (paper.kind === "exam" ? `Đề ${EXAMS[paper.exam].label}, đồng hồ vẫn chạy.` : `${paper.refs.length} câu.`) : ""}
+  return frame(<Home tab={tab} me={me} reload={reload} onGo={go} ready={ready} reading={reading} error={error} unfinished={paper && !paper.done ? (paper.kind === "exam" ? `Đề ${EXAMS[paper.exam].label}, đồng hồ vẫn chạy.` : `${paper.refs.length} câu.`) : ""}
         onFile={(f) => void read(f)} onCancel={() => { job.current?.abort(); setReading(false); }}
         onType={(statement) => { setQuestions([{ label: "Đề của em", statement, subject: "Toán", form: "" }]); setPicked(0); setEditing(false); setStep("choose"); }}
         onStart={(x) => void start(x, "home")} onResume={(x) => void resume(x)}
@@ -353,8 +375,5 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
         onPractice={(kind: ExamKind, topics: Topic[]) => { if (drop()) openPaper(newPaper("practice", kind, practiceRefs(kind, seed(), topics))); }}
         onReview={(kind: ExamKind, due: Mistake[]) => { if (drop()) openPaper(newPaper("review", kind, due.flatMap((m) => (m.source.kind === "bank" ? [similar(m.source)] : [])).slice(0, 10))); }}
         onTopic={(kind: ExamKind, topic: Topic) => void start({ ...toLesson(makeQuestion(practiceRefs(kind, seed(), [topic], 1)[0]), undefined, `Em muốn học lại chủ đề "${topic}" từ đầu; đề trên chỉ là ví dụ để dẫn dắt. Hỏi em một câu ngắn xem em nhớ gì về chủ đề, giảng ý chính bằng hình hoặc ví dụ dễ hiểu, rồi mới cùng em làm ví dụ.`), grade: EXAMS[kind].grade }, "home", `Thầy dạy lại cho em phần ${topic.toLowerCase()} với.`)}
-        onContinuePaper={() => setStep("exam")} onSettings={openSettings} />
-      {dialog}
-    </div>
-  );
+        onContinuePaper={() => setStep("exam")} />);
 }

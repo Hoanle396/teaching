@@ -6,10 +6,10 @@ export const TOPICS = [...TOPICS_12, ...TOPICS_11, ...TOPICS_9] as const;
 export type Topic = (typeof TOPICS)[number];
 
 export type ExamKind = "thpt" | "vao10" | "hsa";
-export const EXAMS: Record<ExamKind, { label: string; short: string; grade: 9 | 12; minutes: number; topics: readonly Topic[]; note: string }> = {
-  thpt: { label: "Tốt nghiệp THPT", short: "THPT", grade: 12, minutes: 90, topics: TOPICS_12, note: "22 câu, 90 phút: 12 câu chọn đáp án, 4 câu đúng sai, 6 câu trả lời ngắn." },
-  vao10: { label: "Vào lớp 10", short: "Vào 10", grade: 9, minutes: 120, topics: TOPICS_9, note: "12 ý theo mạch 5 bài của đề Hà Nội, 120 phút. Đề thật là tự luận, ở đây em chỉ điền kết quả; nhớ trình bày vào vở." },
-  hsa: { label: "Đánh giá năng lực HSA, phần Toán", short: "HSA", grade: 12, minutes: 75, topics: [...TOPICS_12, ...TOPICS_11], note: "50 câu, 75 phút: 35 câu chọn đáp án, 15 câu điền đáp án." },
+export const EXAMS: Record<ExamKind, { label: string; short: string; grade: 9 | 12; minutes: number; count: number; topics: readonly Topic[]; note: string }> = {
+  thpt: { label: "Tốt nghiệp THPT", short: "THPT", grade: 12, minutes: 90, count: 22, topics: TOPICS_12, note: "12 câu chọn đáp án, 4 câu đúng sai, 6 câu trả lời ngắn." },
+  vao10: { label: "Vào lớp 10", short: "Vào 10", grade: 9, minutes: 120, count: 12, topics: TOPICS_9, note: "Theo mạch 5 bài của đề Hà Nội. Đề thật là tự luận, ở đây em chỉ điền kết quả." },
+  hsa: { label: "Đánh giá năng lực HSA", short: "HSA", grade: 12, minutes: 75, count: 50, topics: [...TOPICS_12, ...TOPICS_11], note: "35 câu chọn đáp án, 15 câu điền đáp án." },
 };
 
 /** Mã dạng câu và hạt giống: đủ để dựng lại đúng câu đó, hoặc đổi hạt giống để ra câu tương tự. */

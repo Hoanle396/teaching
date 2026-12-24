@@ -7,6 +7,7 @@ import type { ProblemCheck, ProblemFile } from "../../lib/tutor";
 import { Casio } from "./board";
 import { MathText } from "./math";
 import { Notebook } from "./notebook";
+import { Head } from "./shell";
 
 export const CHECK_TEXT: Record<ProblemCheck, string> = {
   ok: "Máy tính đã kiểm tra lại các phép tính chính.",
@@ -70,23 +71,24 @@ export function SolutionView(p: Props) {
   }
   const first = p.marking?.marks.findIndex((m) => m.verdict === "wrong") ?? -1;
   return (
-    <main className="choose solving">
-      <button className="quiet" onClick={p.onBack}>← Quay lại</button>
-      <div className="paper"><p className="question"><MathText>{p.statement}</MathText></p></div>
-      <div className="steps">
+    <main className="page solving">
+      <Head title="Lời giải từng bước" onBack={p.onBack}>
         <button className="solid" onClick={p.onLearn}>Vào học với thầy</button>
-        <button disabled={Boolean(p.busy)} onClick={p.onSimilar}>{p.busy === "similar" ? "Đang soạn câu mới" : "Cho em câu tương tự"}</button>
-        <button disabled={p.saved} onClick={p.onSave}>{p.saved ? "Đã ở trong sổ" : "Lưu vào sổ lỗi sai"}</button>
-      </div>
+      </Head>
+      <section className="card"><p className="question"><MathText>{p.statement}</MathText></p>
+        <div className="steps">
+          <button disabled={Boolean(p.busy)} onClick={p.onSimilar}>{p.busy === "similar" ? "Đang soạn câu mới" : "Cho em câu tương tự"}</button>
+          <button disabled={p.saved} onClick={p.onSave}>{p.saved ? "Đã ở trong sổ" : "Lưu vào sổ lỗi sai"}</button>
+        </div>
+      </section>
 
-      <section>
-        <h2>Lời giải từng bước</h2>
+      <section className="card">
         {p.error ? <div className="alert" role="alert"><p>{p.error}</p><button onClick={p.onRetry}>Thử lại</button></div>
           : p.solution ? <Steps solution={p.solution} check={p.check} onAsk={p.onAsk} />
           : <p className="thinking" role="status">Thầy đang giải và kiểm tra lại<i /><i /><i /></p>}
       </section>
 
-      <section>
+      <section className="card">
         <h2>Chấm bài làm của em</h2>
         <p className="muted">Chụp hoặc viết bài làm, thầy xem từng dòng và chỉ ra sai từ đâu.</p>
         <div className="steps">
@@ -99,7 +101,7 @@ export function SolutionView(p: Props) {
         {p.marking && p.busy !== "grade" && <div className="marking">
           <p className="verdict">{p.marking.summary && <MathText>{p.marking.summary}</MathText>}</p>
           {p.marking.marks.length > 0 && <ol>{p.marking.marks.map((m, i) => (
-            <li key={i} className={m.verdict === "ok" && first >= 0 && i > first ? "follows" : m.verdict}><div><MathText>{m.line}</MathText><em>{i === first ? "Sai từ đây" : m.verdict === "ok" && first >= 0 && i > first ? "Đúng theo dòng trên" : VERDICT[m.verdict]}</em></div>
+            <li key={i} className={m.verdict === "ok" && first >= 0 && i > first ? "follows" : m.verdict}><div><span><MathText>{m.line}</MathText></span><em>{i === first ? "Sai từ đây" : m.verdict === "ok" && first >= 0 && i > first ? "Đúng theo dòng trên" : VERDICT[m.verdict]}</em></div>
               {m.note && <p><MathText>{m.note}</MathText></p>}
               {m.verdict !== "ok" && <button className="quiet" onClick={() => p.onAskMark(m.line, m.note)}>Hỏi thầy dòng này</button>}</li>
           ))}</ol>}

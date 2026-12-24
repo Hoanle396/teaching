@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Report } from "../../lib/report";
 import { MathText } from "../ui/math";
+import { Head, InspectorShell, Shell } from "../ui/shell";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" });
 const lower = (t: string) => t.toLowerCase().replace("viète", "Viète");
@@ -22,29 +23,28 @@ function message(r: Report): string {
   ].filter(Boolean).join("\n");
 }
 
+const Frame = ({ inspector, children }: { inspector: boolean; children: React.ReactNode }) => (inspector ? <InspectorShell>{children}</InspectorShell> : <Shell tab="tien-do">{children}</Shell>);
+
 export function ReportView() {
   const [back, setBack] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [inspector, setInspector] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
+    setInspector(q.has("ref"));
     q.set("back", String(back));
     setCopied(false);
     fetch(`/api/report?${q}`).then(async (r) => { const d = await r.json(); if (r.ok) { setReport(d); setError(""); } else setError(d.error); }).catch(() => setError("Không tải được báo cáo."));
   }, [back]);
   const r = report;
   return (
-    <div className="app"><main className="choose report">
-      <div className="steps no-print">
-        <button onClick={() => setBack(back + 1)}>Tuần trước</button><button disabled={!back} onClick={() => setBack(back - 1)}>Tuần sau</button>
-        <button onClick={() => print()} disabled={!r}>In hoặc lưu PDF</button>
-        <button className="solid" disabled={!r} onClick={() => navigator.clipboard.writeText(message(r!)).then(() => setCopied(true)).catch(() => setError("Trình duyệt không cho chép. Dùng nút in để lưu PDF."))}>{copied ? "Đã chép" : "Chép tin nhắn gửi phụ huynh"}</button>
-      </div>
+    <Frame inspector={inspector}><main className="page report">
+      <Head title="Báo cáo tuần" note={r ? `${day(r.from)} đến ${day(r.to)}` : ""}><button onClick={() => setBack(back + 1)}>Tuần trước</button><button disabled={!back} onClick={() => setBack(back - 1)}>Tuần sau</button></Head>
       {error && <p className="alert" role="alert">{error}</p>}
-      {r && <article className="paper">
-        <h1>{r.name}</h1>
-        <p className="muted">Tuần {day(r.from)} đến {day(r.to)}</p>
+      {r && <article className="card">
+        <h2 className="who">{r.name}</h2>
         <dl>
           <div><dt>Ngày có học</dt><dd>{r.days}</dd></div>
           <div><dt>Buổi với thầy</dt><dd>{r.sessions}</dd></div>
@@ -61,6 +61,10 @@ export function ReportView() {
         {r.next.length > 0 && <><h2>Tuần tới</h2><p>Tập trung vào {r.next.map((t) => lower(t)).join(" và ")}.</p></>}
         {!r.answered && !r.sessions && <p>Tuần này chưa có hoạt động học nào được ghi lại.</p>}
       </article>}
-    </main></div>
+      <div className="steps no-print">
+        <button className="solid" disabled={!r} onClick={() => navigator.clipboard.writeText(message(r!)).then(() => setCopied(true)).catch(() => setError("Trình duyệt không cho chép. Dùng nút in để lưu PDF."))}>{copied ? "Đã chép" : "Chép tin nhắn gửi phụ huynh"}</button>
+        <button onClick={() => print()} disabled={!r}>In hoặc lưu PDF</button>
+      </div>
+    </main></Frame>
   );
 }

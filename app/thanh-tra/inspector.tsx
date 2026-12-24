@@ -6,6 +6,7 @@ import type { SessionRow } from "../../lib/store";
 import { post } from "../../lib/student";
 import { BoardItems } from "../ui/board";
 import { MathText } from "../ui/math";
+import { Head, InspectorShell } from "../ui/shell";
 
 type Row = SessionRow & { online: boolean; ref: string };
 const PHASES: Record<string, string> = { off: "Em chưa bật giọng nói", connecting: "Đang vào lớp", ready: "Thầy đang đợi em trả lời", thinking: "Thầy đang nghĩ", speaking: "Thầy đang nói" };
@@ -87,36 +88,34 @@ export function Inspector() {
 
   const d = row?.data;
   return (
-    <div className="app inspect">
-      <aside>
-        <h1>Thanh tra</h1>
+    <InspectorShell><div className="inspect">
+      <aside className="card">
+        <h2>Buổi học</h2>
         {!rows ? <p>Đang tải</p> : !rows.length ? <p>Chưa có buổi học nào. Khi em bắt đầu học, buổi học hiện ở đây.</p> : <ul>{rows.map((r) => (
           <li key={r.id}><button aria-current={r.id === id} onClick={() => { setId(r.id); setRow(null); setStatus(""); }}>
             <b>{r.name}</b>{r.online && <em>Đang học</em>}<small>{time(r.updatedAt)}</small><span><MathText>{r.data.problem.statement.split("\n")[0]}</MathText></span>
           </button></li>
         ))}</ul>}
       </aside>
-      {!d || !row ? <main className="nothing"><p>{id ? "Đang mở buổi học" : "Chọn một buổi học để xem bảng, lời thoại và nhận xét."}</p>{status && <p className="alert" role="alert">{status}</p>}</main> : (
+      {!d || !row ? <main className="card nothing"><p>{id ? "Đang mở buổi học" : "Chọn một buổi học để xem bảng, lời thoại và nhận xét."}</p>{status && <p className="alert" role="alert">{status}</p>}</main> : (
         <main>
-          <header>
-            <div><h2>{row.name}</h2><p>{live ? (d.paused ? "Đang tạm dừng" : PHASES[d.phase] ?? "Đang học") : `Đã rời lớp lúc ${time(row.updatedAt)}`}</p></div>
-            <div className="actions"><a href={`/bao-cao?ref=${row.ref}`}>Báo cáo tuần</a>{live && <>
-              <button aria-pressed={sound === "on"} onClick={() => void listen()}>{sound === "on" ? "Ngừng nghe" : sound === "calling" ? "Đang nối tiếng" : "Nghe trực tiếp"}</button>
-              <button aria-pressed={d.paused} onClick={() => void send({ type: "pause", on: !d.paused })}>{d.paused ? "Cho học tiếp" : "Tạm dừng"}</button>
-            </>}</div>
-          </header>
+          <Head title={row.name} note={live ? (d.paused ? "Đang tạm dừng" : PHASES[d.phase] ?? "Đang học") : `Đã rời lớp lúc ${time(row.updatedAt)}`}>
+            <a className="btn" href={`/bao-cao?ref=${row.ref}`}>Báo cáo tuần</a>
+            {live && <><button aria-pressed={sound === "on"} onClick={() => void listen()}>{sound === "on" ? "Ngừng nghe" : sound === "calling" ? "Đang nối tiếng" : "Nghe trực tiếp"}</button>
+              <button aria-pressed={d.paused} onClick={() => void send({ type: "pause", on: !d.paused })}>{d.paused ? "Cho học tiếp" : "Tạm dừng"}</button></>}
+          </Head>
           {live && <form onSubmit={sendNote}><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} aria-label="Dặn riêng thầy" placeholder="Dặn riêng thầy, ví dụ: giảng chậm lại, cho em tự tính" /><button className="solid" disabled={!note.trim()}>Dặn thầy</button></form>}
           {status && <p className="status" role="status">{status}</p>}
           <audio ref={audio} />
-          {row.summary && <section className="summary"><h3>Nhận xét sau buổi{row.summary.topic && `: ${row.summary.topic}`}</h3><p><MathText>{row.summary.overview}</MathText></p>
+          {row.summary && <section className="card summary"><h3>Nhận xét sau buổi{row.summary.topic && `: ${row.summary.topic}`}</h3><p><MathText>{row.summary.overview}</MathText></p>
             {row.summary.good.length > 0 && <><b>Nắm được</b><ul>{row.summary.good.map((x) => <li key={x}><MathText>{x}</MathText></li>)}</ul></>}
             {row.summary.stuck.length > 0 && <><b>Còn vướng</b><ul>{row.summary.stuck.map((x) => <li key={x}><MathText>{x}</MathText></li>)}</ul></>}</section>}
           <div className="views">
             <div className="board"><div className="given"><MathText>{d.problem.statement}</MathText></div><BoardItems items={d.board} tag={Infinity} /></div>
-            <div className="talk">{d.chat.map((c, i) => c.text && <p key={i} className={c.role}><MathText>{c.text}</MathText></p>)}</div>
+            <div className="card talk">{d.chat.map((c, i) => c.text && <p key={i} className={c.role}><MathText>{c.text}</MathText></p>)}</div>
           </div>
         </main>
       )}
-    </div>
+    </div></InspectorShell>
   );
 }

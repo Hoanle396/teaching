@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LessonProblem, ProblemFile } from "../../lib/tutor";
 import type { useTutor } from "../../lib/use-tutor";
 import { BoardItems } from "./board";
-import { BookIcon, MicIcon, SoundIcon, StopIcon } from "./icons";
+import { BackIcon, BookIcon, MicIcon, SoundIcon, StopIcon } from "./icons";
 import { MathText } from "./math";
 import { Steps } from "./solution";
 import { Notebook } from "./notebook";
@@ -29,10 +29,9 @@ type Props = {
   saved: boolean;
   onSave(): void;
   onLeave(): void;
-  onSettings(): void;
 };
 
-export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overheard, saved, onSave, onLeave, onSettings }: Props) {
+export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overheard, saved, onSave, onLeave }: Props) {
   const { phase, chat, board, now, partial, micOn, soundOn, paused } = tutor;
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
@@ -45,7 +44,7 @@ export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overhear
   useEffect(() => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     surface.current?.scrollTo({ top: surface.current.scrollHeight, behavior: calm ? "auto" : "smooth" });
-  }, [shown]);
+  }, [shown, open]);
 
   const send = (text: string) => { if (text.trim()) { setMessage(""); void tutor.ask(text.trim()); } };
   function handIn(work: ProblemFile) { void tutor.ask("Em nộp bài làm trong vở, thầy xem từng dòng giúp em.", { work }); }
@@ -62,13 +61,12 @@ export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overhear
   return (
     <div className={open ? "class with-book" : "class"}>
       <header className="bar">
-        <button onClick={onLeave}>← Ra khỏi lớp</button>
+        <button className="back" onClick={onLeave} aria-label="Ra khỏi lớp" title="Ra khỏi lớp"><BackIcon /></button><h1>Lớp học</h1>
         {inspectors > 0 && <p className="watched">{overheard ? "Thanh tra đang dự giờ và nghe" : "Thanh tra đang dự giờ"}</p>}
         <span />
         {problem.steps && <button onClick={() => answer.current?.showModal()}>Lời giải</button>}
         {!problem.background && <button disabled={saved} onClick={onSave}>{saved ? "Đã lưu" : "Lưu vào sổ"}</button>}
         <button onClick={() => transcript.current?.showModal()}>Lời thầy</button>
-        <button onClick={onSettings}>Cài đặt</button>
       </header>
 
       <main className="board" ref={surface}>
@@ -93,10 +91,10 @@ export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overhear
         </div>
         {tutor.notice && <p className="alert" role="alert">{tutor.notice}</p>}
         <div className="asks">
-          {REPLIES.map((r) => <button key={r} disabled={paused} onClick={() => send(r)}>{r}</button>)}
+          <div>{REPLIES.map((r) => <button key={r} disabled={paused} onClick={() => send(r)}>{r}</button>)}</div>
           <form onSubmit={(e) => { e.preventDefault(); send(message); }}>
             <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Gõ cho thầy" aria-label="Gõ cho thầy" maxLength={1000} />
-            <button disabled={!message.trim() || paused}>Gửi</button>
+            <button className="solid" disabled={!message.trim() || paused}>Gửi</button>
           </form>
         </div>
       </footer>

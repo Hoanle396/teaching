@@ -11,7 +11,7 @@ function draw(context: CanvasRenderingContext2D, strokes: Stroke[]) {
   context.lineCap = context.lineJoin = "round";
   for (const s of strokes) {
     context.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
-    context.strokeStyle = "#2b1f8f";
+    context.strokeStyle = "#1e3fb0";
     context.lineWidth = s.erase ? ERASER : PEN;
     context.beginPath();
     s.points.forEach(([x, y], i) => (i ? context.lineTo(x, y) : context.moveTo(x, y)));

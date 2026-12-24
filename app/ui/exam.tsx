@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EXAMS, grade, makeQuestion, score, vi, type ExamKind, type ExamQuestion, type Ref, type Response } from "../../lib/exam";
 import type { Attempt } from "../../lib/store";
 import { MathText } from "./math";
+import { Head } from "./shell";
 
 /** `exam` tính giờ và chấm theo thang điểm của kỳ thi; các loại khác là bài ngắn. */
 export type Paper = { kind: "exam" | "practice" | "placement" | "review" | "similar"; exam: ExamKind; refs: Ref[]; startedAt: number; responses: Response[]; done: boolean };
@@ -67,20 +68,19 @@ export function Exam({ paper, onChange, onDone, onTeach, onSimilar, onExit }: {
   const claim = (i: number) => (Array.isArray(r) ? r[i] : null);
 
   return (
-    <main className="exam" ref={top}>
-      <header>
-        <button className="quiet" onClick={onExit}>← Trang chính</button>
-        <h1>{paper.kind === "exam" ? `Thi thử: ${label}` : TITLES[paper.kind]}</h1>
+    <main className="page exam" ref={top}>
+      <Head title={paper.kind === "exam" ? label : TITLES[paper.kind]} note={paper.done ? (right < questions.length ? "Câu sai đã vào sổ lỗi sai, ngày mai thầy nhắc em làm lại câu tương tự." : "Đúng hết. Giỏi lắm!") : `${questions.length - missing} trên ${questions.length} câu đã làm`} onBack={onExit} back="Thoát bài làm" />
+      <aside className="card progress">
         {timed && <time className={left < 300 ? "late" : ""} aria-label="Thời gian còn lại">{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</time>}
-        {paper.done && <strong className="score">{paper.kind === "exam" ? `${total.got.toLocaleString("vi-VN")} / ${total.of}` : `${right} / ${questions.length}`}</strong>}
-      </header>
-      {paper.done && right < questions.length && <p className="muted">Câu sai đã vào sổ lỗi sai. Ngày mai thầy sẽ nhắc em làm lại câu tương tự.</p>}
-      <nav aria-label="Các câu">{questions.map((x, i) => (
-        <button key={i} aria-current={i === at} className={paper.done ? (marks[i].ok ? "right" : "wrong") : answered(x, paper.responses[i]) ? "filled" : ""}
-          aria-label={`Câu ${i + 1}${paper.done ? (marks[i].ok ? ", đúng" : ", sai") : answered(x, paper.responses[i]) ? ", đã làm" : ""}`} onClick={() => setAt(i)}>{i + 1}</button>
-      ))}</nav>
+        {paper.done && <p className="figure"><b>{paper.kind === "exam" ? total.got.toLocaleString("vi-VN") : right}</b><span>trên {paper.kind === "exam" ? `${total.of} điểm` : `${questions.length} câu đúng`}</span></p>}
+        <nav aria-label="Các câu">{questions.map((x, i) => (
+          <button key={i} aria-current={i === at} className={paper.done ? (marks[i].ok ? "right" : "wrong") : answered(x, paper.responses[i]) ? "filled" : ""}
+            aria-label={`Câu ${i + 1}${paper.done ? (marks[i].ok ? ", đúng" : ", sai") : answered(x, paper.responses[i]) ? ", đã làm" : ""}`} onClick={() => setAt(i)}>{i + 1}</button>
+        ))}</nav>
+        {!paper.done && <button className="solid" onClick={() => { if (!missing || confirm(`Còn ${missing} câu chưa làm xong. Vẫn nộp bài?`)) finish(); }}>Nộp bài</button>}
+      </aside>
 
-      <article className="paper">
+      <article className="card">
         <p className="part">{PARTS[q.part]}<span>{q.topic}</span></p>
         <p className="question"><b>Câu {at + 1}.</b> <MathText>{q.statement}</MathText></p>
         {q.part === 1 && <div className="options">{q.options.map((o, i) => (
@@ -100,7 +100,6 @@ export function Exam({ paper, onChange, onDone, onTeach, onSimilar, onExit }: {
       <div className="steps">
         <button disabled={at === 0} onClick={() => setAt(at - 1)}>Câu trước</button>
         <button disabled={at === questions.length - 1} onClick={() => setAt(at + 1)}>Câu sau</button>
-        {!paper.done && <button className="solid" onClick={() => { if (!missing || confirm(`Còn ${missing} câu chưa làm xong. Vẫn nộp bài?`)) finish(); }}>Nộp bài</button>}
       </div>
     </main>
   );

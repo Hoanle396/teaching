@@ -6,7 +6,7 @@ import { parseFunction } from "../../lib/expr";
 import { MathText } from "./math";
 
 const W = 460, H = 300, PAD = 26;
-const CHALKS = ["var(--yellow)", "var(--blue)", "var(--pink)"];
+const CHALKS = ["var(--yellow)", "var(--sky)", "var(--pink)"];
 
 function niceStep(span: number) {
   const raw = span / 7, unit = 10 ** Math.floor(Math.log10(raw));

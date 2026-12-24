@@ -1,3 +1,11 @@
+/* Một bộ màu cho mọi trang: xanh dương làm chủ, vàng chỉ dành cho việc chính, xanh navy cho bảng của thầy. */
+:root {
+  --ground: #f1f5fe; --card: #fff; --ink: #14204a; --muted: #56648b; --line: #dbe4f7; --field: #f5f8ff;
+  --blue: #2b62e3; --blue-deep: #1e4bbb; --tint: #e6eefe; --navy: #16296b; --navy-deep: #0f1d50; --yellow: #ffc426; --yellow-deep: #f2b100;
+  --green: #0f7f55; --green-tint: #e0f5eb; --red: #cf2f47; --red-tint: #fdebee; --amber: #e08a12;
+  --chalk: #fff; --chalk-dim: #aebce8; --board-line: #ffffff26; --sky: #8fc4ff; --pink: #ff9fb0;
+  --r-card: 18px; --r: 12px;
+}
 * { box-sizing: border-box; }
-body { margin: 0; background: #eef3f1; color: #1b2b27; line-height: 1.5; }
+body { margin: 0; background: var(--ground); color: var(--ink); line-height: 1.55; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }

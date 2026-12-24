@@ -71,8 +71,8 @@ export function MyVoice({ exists, onChange }: { exists: boolean; onChange(exists
       </div>
       {url && <><audio controls src={url} /><button type="button" className="solid" onClick={() => void run(() => enrollMyVoice(clip!), true, "Xong. Bấm Nghe thử để nghe thầy nói bằng giọng của bạn.")}>{state === "working" ? "Đang tạo giọng" : "Dùng giọng này"}</button></>}
       {message && <p role="status" className="voice-note">{message}</p>}
-      <p>Bản ghi chỉ nằm trên máy này. Chỉ ghi giọng của chính bạn, hoặc của người đã đồng ý.</p>
-      {exists && <button type="button" className="quiet" onClick={() => { if (confirm("Xóa giọng của tôi và bản ghi trên máy này?")) void run(forgetMyVoice, false, "Đã xóa giọng và bản ghi."); }}>Xóa giọng của tôi</button>}
+      <p>Bản ghi chỉ nằm trên máy đang chạy app. Chỉ ghi giọng của chính bạn, hoặc của người đã đồng ý.</p>
+      {exists && <button type="button" className="quiet" onClick={() => { if (confirm("Xóa giọng của tôi và bản ghi đã lưu?")) void run(forgetMyVoice, false, "Đã xóa giọng và bản ghi."); }}>Xóa giọng của tôi</button>}
     </fieldset>
   );
 }

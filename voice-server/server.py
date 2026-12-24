@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tarfile
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +26,8 @@ from websockets.exceptions import ConnectionClosed
 
 RATE = 16000
 WINDOW = 512
+# Có giá trị khi chạy trong Docker: mỗi kết nối phải được trang web xác nhận qua địa chỉ này.
+AUTH_URL = os.environ.get("VOICE_AUTH_URL")
 PORT = int(os.environ.get("VOICE_PORT", "8765"))
 VOICES = {"Xuân Vĩnh", "Quốc Tuấn", "Quang Sơn", "Minh Triết"}  # khớp SPEAKERS trong lib/voice.ts
 DEFAULT_VOICE = "Xuân Vĩnh"
@@ -156,6 +159,15 @@ class Speaker:
                     await self.ws.send(json.dumps({"warning": "Không đọc được một câu."}))
 
 
+def role_of(cookie: str) -> str | None:
+    """Hỏi trang web xem người vừa nối là ai: "student", "inspector", hoặc None nếu chưa nhập mã."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(AUTH_URL, headers={"Cookie": cookie}), timeout=5) as r:
+            return r.headers.get("X-Teacher-Role")
+    except urllib.error.HTTPError:
+        return None
+
+
 class MyVoice:
     """Một giọng riêng nhân bản từ đoạn ghi âm ngắn, lưu trên máy này để lần sau mở lại vẫn còn."""
 
@@ -213,10 +225,22 @@ async def main() -> None:
     loop = asyncio.get_running_loop()
 
     async def handle(ws) -> None:
+        role = "inspector"
+        if AUTH_URL:
+            try:
+                role = await asyncio.to_thread(role_of, ws.request.headers.get("Cookie", ""))
+            except OSError as error:
+                print(f"Không hỏi được trang web: {error!r}", flush=True)
+                role = None
+            if role is None:
+                await ws.close(1008, "Cần mã vào lớp")
+                return
         listener = Listener(recognizer)
         speaker = Speaker(ws, tts, speak_pool)
         speaking = asyncio.create_task(speaker.run())
         active: set[str] = set()
+        # Trên lớp học chung, chỉ thanh tra được đổi giọng của thầy.
+        may_enroll = role == "inspector"
         try:
             await ws.send(json.dumps({"mine": mine.ready}))
             async for message in ws:
@@ -230,6 +254,8 @@ async def main() -> None:
                     voice = data.get("voice")
                     known = voice in VOICES or (voice == MINE and mine.ready)
                     speaker.queue.put_nowait((data["id"], data["speak"], voice if known else DEFAULT_VOICE, int(data.get("tag", 0))))
+                elif not may_enroll and ("enroll" in data or "forget" in data):
+                    await ws.send(json.dumps({"enrollError": "Chỉ người phụ trách lớp mới đổi được giọng của thầy."}))
                 elif "enroll" in data:
                     # Chạy chung luồng với việc đọc vì hai việc dùng cùng một mô hình.
                     try:
@@ -253,7 +279,7 @@ async def main() -> None:
 
     # Chỉ nhận trang chạy trên chính máy này; trang web lạ không mở được micro hay loa qua đây.
     local_page = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d+)?")
-    async with serve(handle, "127.0.0.1", PORT, origins=[local_page], max_size=3_000_000):
+    async with serve(handle, "0.0.0.0" if AUTH_URL else "127.0.0.1", PORT, origins=None if AUTH_URL else [local_page], max_size=3_000_000):
         print("Sẵn sàng. Mở phòng thử và chọn giọng “Trên máy này”.", flush=True)
         await asyncio.Future()
 

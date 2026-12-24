@@ -44,7 +44,7 @@ export interface Voice {
 
 export type EngineId = "local" | "browser" | "soniox";
 export const ENGINES: { id: EngineId; label: string; privacy: string }[] = [
-  { id: "local", label: "Trên máy này (miễn phí)", privacy: "Giọng nói được xử lý ngay trên máy này, không gửi đi đâu." },
+  { id: "local", label: "Giọng của thầy (miễn phí)", privacy: "Giọng nói được xử lý ngay trên máy đang chạy app, không gửi cho bên thứ ba." },
   { id: "browser", label: "Của trình duyệt (miễn phí)", privacy: "Khi bật micro, giọng nói được gửi tới hãng làm trình duyệt (Google, Microsoft hoặc Apple) để nhận dạng." },
   { id: "soniox", label: "Soniox (trả phí)", privacy: "Khi bật micro, giọng nói được gửi tới Soniox để nhận dạng." },
 ];
@@ -400,12 +400,15 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
 type LocalMessage = { partial?: string; final?: string; endMs?: number; done?: string; sentence?: number; id?: string; warning?: string };
 const STREAM_ID_BYTES = 36;
 
+/** Lúc phát triển thì nối thẳng tới voice-server; khi chạy thật thì đi qua cùng địa chỉ web để có HTTPS và mã vào lớp. */
+const voiceUrl = () => (process.env.NODE_ENV === "production" ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/voice` : "ws://127.0.0.1:8765");
+
 /** Giọng nạp mất chừng 10 giây sau khi chạy `pnpm dev`, nên đợi thay vì báo lỗi ngay. */
 export async function openLocalSocket(patience = 14): Promise<WebSocket> {
   for (let tries = 0; ; tries++) {
-    const ws = new WebSocket("ws://127.0.0.1:8765");
+    const ws = new WebSocket(voiceUrl());
     try {
-      await opened(ws, "Giọng nói trên máy chưa chạy. Dừng `pnpm dev` rồi chạy lại, hoặc đổi giọng trong Cài đặt.");
+      await opened(ws, "Giọng của thầy chưa sẵn sàng. Đợi một phút rồi thử lại, hoặc đổi giọng trong Cài đặt.");
       return ws;
     } catch (error) {
       if (tries >= patience) throw error;
@@ -418,7 +421,7 @@ const connectLocal: Connect = async (events, cleanups) => {
   const ws = await openLocalSocket();
   ws.binaryType = "arraybuffer";
   cleanups.push(() => ws.close());
-  ws.addEventListener("close", () => events.onFatal("Mất kết nối tới giọng trên máy. Bật lại mic để thử tiếp."));
+  ws.addEventListener("close", () => events.onFatal("Mất kết nối tới giọng của thầy. Bật lại mic để thử tiếp."));
   ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
     if (typeof e.data !== "string") {
       // 36 byte đầu là mã lượt nói, phần còn lại là PCM.

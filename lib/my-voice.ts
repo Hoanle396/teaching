@@ -8,8 +8,8 @@ async function request<T>(patience: number, send: object | null, pick: (r: Reply
   const ws = await openLocalSocket(patience);
   try {
     return await new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Giọng trên máy không trả lời. Thử lại sau ít giây.")), 60_000);
-      ws.addEventListener("close", () => { clearTimeout(timer); reject(new Error("Mất kết nối tới giọng trên máy.")); });
+      const timer = setTimeout(() => reject(new Error("Giọng của thầy không trả lời. Thử lại sau ít giây.")), 60_000);
+      ws.addEventListener("close", () => { clearTimeout(timer); reject(new Error("Mất kết nối tới giọng của thầy.")); });
       let greeted = false;
       ws.addEventListener("message", (e) => {
         if (typeof e.data !== "string") return;

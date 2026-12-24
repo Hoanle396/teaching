@@ -26,6 +26,37 @@ pnpm dev                     # chạy cả trang web lẫn giọng nói, mở ht
 Không cần khóa nào cho hai bài thử đầu với giọng "Trên máy này" hoặc giọng của Chrome.
 FreeAI chuyển nội dung chat tới bên thứ ba, có bên dùng để huấn luyện: chỉ để người lớn thử, không dùng với học sinh.
 
+## Chạy bằng Docker
+
+Cần Docker có ít nhất 4 GB RAM, nên có từ 2 CPU.
+
+```sh
+cp .env.example .env         # điền FREEAI_API_KEY, ACCESS_CODE, INSPECTOR_CODE
+docker compose up -d --build # lần đầu mất vài phút, rồi mở http://localhost:8088
+docker compose logs -f voice # đợi dòng "Sẵn sàng" thì thầy mới nói được
+```
+
+- Học sinh nhập `ACCESS_CODE`. Người phụ trách nhập `INSPECTOR_CODE`, mã này cũng mở được `/thanh-tra` và cho ghi giọng của thầy.
+- **Đặt sau nginx của bạn:** forward tên miền vào `http://127.0.0.1:8088`. Giọng nói dùng WebSocket ở `/voice`, nên cần có hai dòng `Upgrade`:
+
+  ```nginx
+  location / {
+      proxy_pass http://127.0.0.1:8088;
+      proxy_http_version 1.1;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+      proxy_buffering off;
+      proxy_read_timeout 1h;
+      client_max_body_size 32m;
+  }
+  ```
+
+  Bắt buộc có HTTPS, nếu không trình duyệt chặn mic và không giữ được mã vào lớp. Đổi cổng bằng `HTTP_PORT`; nginx nằm ở máy hoặc container khác thì đặt `HTTP_BIND=0.0.0.0`.
+- Dữ liệu nằm trong volume `thay-hoan_lop-hoc` và `thay-hoan_giong-rieng`. `docker compose down` giữ nguyên, thêm `-v` là xóa hết.
+- Mang dữ liệu đang có sang Docker: `docker compose cp data/. web:/app/data` rồi `docker compose exec -u root web chown -R node:node /app/data`.
+
 ## Mô hình giọng chạy trên máy
 
 - Nói: [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo), Apache 2.0.

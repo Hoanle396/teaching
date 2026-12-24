@@ -1,0 +1,51 @@
+name: thay-hoan
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      ACCESS_CODE: ${ACCESS_CODE:?Thêm ACCESS_CODE vào .env, ví dụ ACCESS_CODE=lop12a}
+      INSPECTOR_CODE: ${INSPECTOR_CODE:?Thêm INSPECTOR_CODE vào .env, khác với ACCESS_CODE}
+      FREEAI_API_KEY: ${FREEAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SONIOX_API_KEY: ${SONIOX_API_KEY:-}
+      SONIOX_VOICE: ${SONIOX_VOICE:-}
+      LOCAL_VOICE: "1"
+      TZ: Asia/Ho_Chi_Minh
+    # Cổng duy nhất cần forward vào. Mặc định chỉ máy này thấy; nginx ở nơi khác thì đặt HTTP_BIND=0.0.0.0.
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8088}:3000"
+    volumes:
+      - lop-hoc:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  voice:
+    build: voice-server
+    restart: unless-stopped
+    # Bộ giọng cần khoảng 1,5 GB RAM; trần này để nó không lấn sang chương trình khác trên máy.
+    mem_limit: 2g
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - giong-rieng:/app/data
+      - mo-hinh-nghe:/app/models
+      - mo-hinh-doc:/home/app/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8765), 3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # Lần đầu phải tải mô hình.
+      start_period: 10m
+
+volumes:
+  lop-hoc:
+  giong-rieng:
+  mo-hinh-nghe:
+  mo-hinh-doc:

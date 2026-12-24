@@ -38,7 +38,7 @@ const greeting = (statement: string) => {
   return `Chào em. Mình cùng xem bài này nhé. ${/[\^_*/]/.test(first.replace(/\$[^$]+\$/g, "")) || first.length > 300 ? "" : first}`;
 };
 
-export function Study({ models, engines }: { models: ModelId[]; engines: EngineId[] }) {
+export function Study({ models, engines, mayEnroll }: { models: ModelId[]; engines: EngineId[]; mayEnroll: boolean }) {
   const [step, setStep] = useState<Step>("home");
   const [tab, setTab] = useState<Tab>("hom-nay");
   const [me, setMe] = useState<Me | null>(null);
@@ -314,7 +314,7 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
         {engine === "local" && <label>Người đọc
           <select value={speaker} onChange={(e) => speakAs(e.target.value as SpeakerId)}>{SPEAKERS.filter((x) => mine || x.id !== MY_VOICE || speaker === MY_VOICE).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         </label>}
-        {engine === "local" && <MyVoice exists={mine} onChange={(exists) => { setMine(exists); speakAs(exists ? MY_VOICE : SPEAKERS[0].id); }} />}
+        {engine === "local" && mayEnroll && <MyVoice exists={mine} onChange={(exists) => { setMine(exists); speakAs(exists ? MY_VOICE : SPEAKERS[0].id); }} />}
         {engine === "browser" && <p>Giọng thầy tùy theo máy của em. Muốn giọng nam tự nhiên thì mở trang này bằng Microsoft Edge trên máy tính.</p>}
         <button type="button" disabled={phase === "connecting" || phase === "thinking"} onClick={() => void preview()}>{phase === "connecting" ? "Đang mở giọng" : "Nghe thử"}</button>
         {step !== "lesson" && tutor.notice && <p className="alert" role="alert">{tutor.notice}</p>}

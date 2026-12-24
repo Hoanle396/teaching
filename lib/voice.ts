@@ -1,3 +1,5 @@
+import { Pacer } from "./pacer.ts";
+
 /** Các bộ giọng cùng một giao diện để so sánh công bằng. Mọi mốc thời gian theo performance.now(). */
 export type VoiceHandlers = {
   onPartial(text: string): void;
@@ -207,6 +209,8 @@ async function openBrowserVoice(h: VoiceHandlers): Promise<Voice> {
 // ---------- Giọng qua WebSocket: micro và loa dùng chung ----------
 
 const MIC_RATE = 16000;
+/** Tốc độ đọc tiếng Việt đo được là 17 đến 20 chữ cái mỗi giây; lấy hơi chậm để ước dài hơn thực tế. */
+const CHARS_PER_SECOND = 16;
 
 /** Phần khác nhau giữa các dịch vụ: gửi PCM đi, nhận chữ và PCM về. */
 type Link = {
@@ -222,8 +226,13 @@ type LinkEvents = {
   /** `endMs` tính từ mẫu âm thanh đầu tiên đã gửi. */
   onFinal(text: string, endMs: number): void;
   onAudio(id: string, pcm: Float32Array<ArrayBuffer>): void;
-  /** Âm thanh nhận sau lời báo này thuộc về câu `tag`. */
+  /** Âm thanh nhận sau lời báo này thuộc về câu `tag`, tới khi có `onSentenceEnd`. */
   onSentence(id: string, tag: number): void;
+  onSentenceEnd(id: string): void;
+  /** Dành cho dịch vụ không cho biết ranh giới câu: coi như câu `tag` bắt đầu ngay. */
+  onSentenceNow(id: string, tag: number): void;
+  /** Số giây tiếng máy chủ tạo được trong mỗi giây, đo lúc khởi động. */
+  onSpeed(speed: number): void;
   onStreamDone(id: string): void;
   onWarning(message: string): void;
   onFatal(message: string): void;
@@ -257,15 +266,16 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
   let stream = "";
   let received = true;
   let heardFirst = false;
-  let playhead = 0;
   let out: AudioContext | undefined;
   let loudness: GainNode | undefined;
   let teacher: GainNode | undefined; // tiếng thầy trước nút loa, nên tắt loa thì thanh tra vẫn nghe được
-  let nextSentence: number | null = null;
+  let pacer: Pacer | undefined;
+  let speed: number | undefined;
+  const lengths = new Map<number, number>(); // độ dài ước chừng của từng câu, tính bằng giây
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const sources = new Set<AudioBufferSourceNode>();
   const settle = () => {
-    if (stream && received && sources.size === 0) { stream = ""; h.onAudioEnd(); }
+    if (stream && received && pacer?.empty && sources.size === 0) { stream = ""; h.onAudioEnd(); }
   };
 
   try {
@@ -279,31 +289,12 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
     const link = await connect({
       onPartial: h.onPartial,
       onFinal: (text, endMs) => h.onUtterance(text, (audioOrigin ?? performance.now() - endMs) + endMs),
-      onAudio(id, pcm) {
-        if (id !== stream || !pcm.length || !out) return;
-        const buffer = out.createBuffer(1, pcm.length, out.sampleRate);
-        buffer.copyToChannel(pcm, 0);
-        const node = out.createBufferSource();
-        node.buffer = buffer;
-        node.connect(teacher!);
-        playhead = Math.max(playhead, out.currentTime + 0.02);
-        if (!heardFirst) {
-          heardFirst = true;
-          h.onAudioStart(performance.now() + (playhead - out.currentTime + (out.outputLatency || 0)) * 1000);
-        }
-        if (nextSentence !== null) {
-          const tag = nextSentence;
-          nextSentence = null;
-          const timer = setTimeout(() => { timers.delete(timer); h.onSentence(tag); }, Math.max(0, (playhead - out.currentTime) * 1000));
-          timers.add(timer);
-        }
-        sources.add(node);
-        node.onended = () => { sources.delete(node); settle(); };
-        node.start(playhead);
-        playhead += buffer.duration;
-      },
-      onSentence(id, tag) { if (id === stream) nextSentence = tag; },
-      onStreamDone(id) { if (id === stream) { received = true; settle(); } },
+      onAudio(id, pcm) { if (id === stream && pcm.length) pacer?.push(pcm); },
+      onSentence(id, tag) { if (id === stream) pacer?.sentence(tag, lengths.get(tag) ?? 0); },
+      onSentenceEnd(id) { if (id === stream) pacer?.endSentence(); },
+      onSentenceNow(id, tag) { if (id === stream) h.onSentence(tag); },
+      onSpeed(value) { speed = value; if (pacer) pacer.rate = value; },
+      onStreamDone(id) { if (id === stream) { received = true; pacer?.endSentence(); settle(); } },
       onWarning: h.onWarning,
       speaker: h.speaker,
       onFatal(message) { if (!closed) { close(); h.onFatal(message); } },
@@ -322,6 +313,29 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
     teacher.connect(room);
     let micToRoom: MediaStreamAudioSourceNode | null = null;
     cleanups.push(() => timers.forEach(clearTimeout));
+    const speaker = out;
+    pacer = new Pacer({
+      now: () => speaker.currentTime,
+      play(pcm, at, tag) {
+        const buffer = speaker.createBuffer(1, pcm.length, speaker.sampleRate);
+        buffer.copyToChannel(pcm, 0);
+        const node = speaker.createBufferSource();
+        node.buffer = buffer;
+        node.connect(teacher!);
+        const wait = Math.max(0, (at - speaker.currentTime) * 1000);
+        if (!heardFirst) {
+          heardFirst = true;
+          h.onAudioStart(performance.now() + wait + (speaker.outputLatency || 0) * 1000);
+        }
+        if (tag !== null) {
+          const timer = setTimeout(() => { timers.delete(timer); h.onSentence(tag); }, wait);
+          timers.add(timer);
+        }
+        sources.add(node);
+        node.onended = () => { sources.delete(node); settle(); };
+        node.start(at);
+      },
+    }, link.playRate, speed);
     const micContext = new AudioContext({ sampleRate: MIC_RATE });
     cleanups.push(() => void out?.close(), () => void micContext.close());
     await micContext.audioWorklet.addModule("/pcm-worklet.js");
@@ -349,7 +363,9 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
           received = false;
           link.startStream(stream);
         }
-        if (!received) link.sendText(stream, sentence, tag);
+        if (received) return;
+        lengths.set(tag, sentence.length / CHARS_PER_SECOND);
+        link.sendText(stream, sentence, tag);
       },
       endSpeech() { if (stream && !received) link.endStream(stream); },
       cancelSpeech() {
@@ -360,8 +376,8 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
         sources.clear();
         timers.forEach(clearTimeout);
         timers.clear();
-        nextSentence = null;
-        playhead = 0;
+        lengths.clear();
+        pacer?.clear();
       },
       async setMic(on) {
         micWanted = on;
@@ -397,7 +413,7 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
 
 // ---------- Trên máy này (voice-server/server.py) ----------
 
-type LocalMessage = { partial?: string; final?: string; endMs?: number; done?: string; sentence?: number; id?: string; warning?: string };
+type LocalMessage = { partial?: string; final?: string; endMs?: number; done?: string; sentence?: number; sentenceEnd?: number; speed?: number; id?: string; warning?: string };
 const STREAM_ID_BYTES = 36;
 
 /** Lúc phát triển thì nối thẳng tới voice-server; khi chạy thật thì đi qua cùng địa chỉ web để có HTTPS và mã vào lớp. */
@@ -432,7 +448,9 @@ const connectLocal: Connect = async (events, cleanups) => {
     if (msg.warning) events.onWarning(msg.warning);
     if (msg.partial) events.onPartial(msg.partial);
     if (msg.final) events.onFinal(msg.final, msg.endMs ?? 0);
+    if (msg.speed) events.onSpeed(msg.speed);
     if (msg.sentence !== undefined && msg.id) events.onSentence(msg.id, msg.sentence);
+    if (msg.sentenceEnd !== undefined && msg.id) events.onSentenceEnd(msg.id);
     if (msg.done) events.onStreamDone(msg.done);
   };
   const send = (data: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
@@ -512,7 +530,7 @@ const connectSoniox: Connect = async (events, cleanups) => {
     sendText(id, text, tag) {
       send({ stream_id: id, text: `${text} `, text_end: false });
       // Soniox không báo ranh giới câu, nên bảng hiện ngay khi gửi câu đi.
-      setTimeout(() => events.onSentence(id, tag), 0);
+      setTimeout(() => events.onSentenceNow(id, tag), 0);
     },
     endStream: (id) => send({ stream_id: id, text: "", text_end: true }),
     cancelStream: (id) => send({ stream_id: id, cancel: true }),

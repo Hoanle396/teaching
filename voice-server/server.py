@@ -2,7 +2,7 @@
 
 Nhận: khung nhị phân là micro PCM16 16 kHz; JSON {speak, id, voice, tag}, {end: id}, {cancel: id},
 {enroll: PCM16 48 kHz dạng base64}, {forget: true}.
-Gửi: JSON {mine: có giọng riêng chưa} khi vừa nối, {enrolled: true} hoặc {enrollError} sau khi ghi giọng, {partial}, {final, endMs}, {sentence: tag, id} ngay trước âm thanh của câu đó, {done: id}, {warning}; khung nhị phân là 36 byte id + PCM16 48 kHz.
+Gửi: JSON {mine: có giọng riêng chưa} khi vừa nối, {enrolled: true} hoặc {enrollError} sau khi ghi giọng, {partial}, {final, endMs}, {speed} là số giây tiếng tạo được mỗi giây, {sentence: tag, id} ngay trước và {sentenceEnd: tag, id} ngay sau âm thanh của một câu, {done: id}, {warning}; khung nhị phân là 36 byte id + PCM16 48 kHz.
 """
 import asyncio
 import base64
@@ -12,6 +12,7 @@ import json
 import os
 import re
 import tarfile
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -152,6 +153,7 @@ class Speaker:
                 try:
                     await self.ws.send(json.dumps({"sentence": tag, "id": stream_id}))
                     await loop.run_in_executor(self.pool, self.frames, text, voice, stream_id, loop)
+                    await self.ws.send(json.dumps({"sentenceEnd": tag, "id": stream_id}))
                 except ConnectionClosed:
                     return
                 except Exception as error:  # một câu hỏng không được làm im cả buổi học
@@ -213,13 +215,33 @@ class MyVoice:
         MINE_FILE.unlink(missing_ok=True)
 
 
+def load_tts() -> tuple[Vieneu, float]:
+    """Nạp bộ đọc với cấu hình nhanh nhất mà CPU này chạy đúng, và đo tốc độ thật."""
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None
+    # Mặc định thư viện chỉ dùng nửa số nhân, hợp với máy để bàn; máy chủ thuê thì mỗi vCPU đều nên dùng.
+    threads = int(os.environ.get("VOICE_THREADS") or (min(cores, 8) if cores else 0))
+    try:
+        flags = Path("/proc/cpuinfo").read_text()
+    except OSError:
+        flags = ""
+    # Bản int8 nhanh hơn khoảng 1,6 lần nhưng đọc méo tiếng trên CPU không có VNNI.
+    precision = os.environ.get("VOICE_PRECISION") or ("int8" if re.search(r"avx512_vnni|avx_vnni", flags) else "fp32")
+    tts = Vieneu(precision=precision, threads=threads)
+    list(tts.infer_stream("Xin chào.", voice=DEFAULT_VOICE))
+    started = time.perf_counter()
+    samples = sum(len(np.asarray(f).reshape(-1)) for f in tts.infer_stream("Em tìm giao điểm của hai đường trước, rồi lấy tích phân.", voice=DEFAULT_VOICE))
+    speed = samples / 48000 / (time.perf_counter() - started)
+    print(f"Tốc độ đọc: {speed:.2f} lần tốc độ nói ({precision}, {threads or 'tự chọn'} luồng, {cores or os.cpu_count()} CPU)", flush=True)
+    if speed < 1.2:
+        print("Máy này đọc chậm: thầy sẽ nghỉ lâu hơn giữa các câu. Thêm CPU để nói liền mạch.", flush=True)
+    return tts, speed
+
+
 async def main() -> None:
     ensure_models()
     print("Đang nạp giọng, lần đầu cần tải khoảng vài trăm MB...", flush=True)
     recognizer = load_recognizer()
-    tts = Vieneu()
-    for _ in tts.infer_stream("Xin chào.", voice=DEFAULT_VOICE):
-        pass
+    tts, speed = load_tts()
     mine = MyVoice(tts)
     speak_pool, listen_pool = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
     loop = asyncio.get_running_loop()
@@ -242,7 +264,7 @@ async def main() -> None:
         # Trên lớp học chung, chỉ thanh tra được đổi giọng của thầy.
         may_enroll = role == "inspector"
         try:
-            await ws.send(json.dumps({"mine": mine.ready}))
+            await ws.send(json.dumps({"mine": mine.ready, "speed": round(speed, 2)}))
             async for message in ws:
                 if isinstance(message, bytes):
                     for event in await loop.run_in_executor(listen_pool, listener.feed, message):

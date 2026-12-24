@@ -1,0 +1,31 @@
+{
+  "name": "teacher",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "voice:setup": "python3 -m venv voice-server/.venv && voice-server/.venv/bin/pip install -r voice-server/requirements.txt",
+    "voice": "voice-server/.venv/bin/python voice-server/server.py"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "katex": "^0.19.1",
+    "next": "^16.5.3",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
+  }
+}

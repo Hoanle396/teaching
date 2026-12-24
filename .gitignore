@@ -1,0 +1,10 @@
+node_modules
+.next
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+voice-server/.venv
+voice-server/models
+__pycache__
+/data

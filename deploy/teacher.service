@@ -1,0 +1,22 @@
+[Unit]
+Description=Gia su Toan 12
+After=network-online.target
+
+[Service]
+User=teacher
+WorkingDirectory=/opt/teacher/app
+EnvironmentFile=/etc/teacher.env
+Environment=NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3100
+ExecStart=/opt/teacher/node/bin/node --max-old-space-size=192 server.js
+Restart=on-failure
+RestartSec=3
+# May chu nay chay chung voi trang khac: vuot tran thi chi dich vu nay bi dung.
+MemoryMax=350M
+CPUWeight=50
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

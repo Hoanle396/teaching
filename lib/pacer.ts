@@ -1,9 +1,15 @@
-type Segment = { tag: number | null; expect: number; chunks: Float32Array<ArrayBuffer>[]; held: number; got: number; ended: boolean; playing: boolean; firstAt: number; firstLength: number };
+import { Tempo } from "./tempo.ts";
+
+/** Bản gốc của một câu, giữ lại để đổi tốc độ khi câu đó chưa phát. */
+type Sentence = { tag: number | null; expect: number; raw: Float32Array<ArrayBuffer>[]; ended: boolean; startAt: number; endAt: number };
+type Segment = { source: Sentence; tempo: Tempo; tag: number | null; expect: number; chunks: Float32Array<ArrayBuffer>[]; held: number; got: number; ended: boolean; playing: boolean; firstAt: number; firstLength: number };
 type Output = {
   /** Đồng hồ của loa, tính bằng giây. */
   now(): number;
   /** Phát một đoạn tại thời điểm `at`; `tag` có giá trị ở đoạn đầu của mỗi câu. */
   play(pcm: Float32Array<ArrayBuffer>, at: number, tag: number | null): void;
+  /** Bỏ mọi đoạn đã xếp lịch từ thời điểm `at` trở đi. */
+  drop(at: number): void;
 };
 const START_GAP = 0.03, SMALL_LEAD = 0.25;
 
@@ -19,6 +25,8 @@ export function leadNeeded(rest: number, rate: number): number {
  */
 export class Pacer {
   private segments: Segment[] = [];
+  private sentences: Sentence[] = [];
+  private speed = 1;
   private playhead = 0;
   private out: Output;
   private sampleRate: number;
@@ -36,28 +44,62 @@ export class Pacer {
   /** Bắt đầu một câu dài chừng `expect` giây; các đoạn nhận sau đó thuộc về câu này. */
   sentence(tag: number | null, expect: number) {
     this.endSentence();
-    this.segments.push({ tag, expect, chunks: [], held: 0, got: 0, ended: false, playing: false, firstAt: 0, firstLength: 0 });
+    const now = this.out.now(), source: Sentence = { tag, expect, raw: [], ended: false, startAt: Infinity, endAt: 0 };
+    this.sentences = [...this.sentences.filter((s) => !s.ended || s.endAt > now), source];
+    this.segments.push({ source, tempo: new Tempo(this.speed, this.sampleRate), tag, expect: expect / this.speed, chunks: [], held: 0, got: 0, ended: false, playing: false, firstAt: 0, firstLength: 0 });
   }
 
   endSentence() {
     const last = this.segments.at(-1);
-    if (last && !last.ended) { last.ended = true; this.pump(); }
+    if (!last || last.ended) return;
+    this.add(last, last.tempo.flush());
+    last.ended = last.source.ended = true;
+    this.pump();
   }
 
   push(pcm: Float32Array<ArrayBuffer>) {
     if (!this.segments.length || this.segments.at(-1)!.ended) this.sentence(null, 0);
-    const s = this.segments.at(-1)!, length = pcm.length / this.sampleRate, now = this.out.now();
+    const s = this.segments.at(-1)!;
+    s.source.raw.push(pcm);
+    this.add(s, s.tempo.push(pcm));
+    this.pump();
+  }
+
+  /** Tốc độ máy chủ tự đo, tính theo tiếng gốc chưa tua nhanh. */
+  serverSpeed(value: number) { this.rate = value / this.speed; }
+
+  /** Đổi tốc độ nói: câu đang phát giữ nguyên, các câu chưa phát được xếp lại theo tốc độ mới. */
+  setSpeed(speed: number) {
+    if (speed === this.speed) return;
+    this.rate *= this.speed / speed;
+    this.speed = speed;
+    const now = this.out.now(), first = this.sentences.findIndex((s) => s.startAt > now + 0.05);
+    if (first < 0) return;
+    const waiting = this.sentences.splice(first);
+    if (waiting[0].startAt < Infinity) this.out.drop(waiting[0].startAt);
+    this.playhead = this.sentences.at(-1)?.endAt ?? 0;
+    this.segments = [];
+    for (const s of waiting) {
+      this.sentence(s.tag, s.expect);
+      s.raw.forEach((pcm) => this.push(pcm));
+      if (s.ended) this.endSentence();
+    }
+  }
+
+  private add(s: Segment, pcm: Float32Array<ArrayBuffer>) {
+    if (!pcm.length) return;
+    const length = pcm.length / this.sampleRate, now = this.out.now();
     if (!s.got) { s.firstAt = now; s.firstLength = length; }
     s.chunks.push(pcm);
     s.held += length;
     s.got += length;
     const elapsed = now - s.firstAt;
     if (elapsed > 0.6) this.rate = this.rate * 0.5 + ((s.got - s.firstLength) / elapsed) * 0.5;
-    this.pump();
   }
 
   clear() {
     this.segments = [];
+    this.sentences = [];
     this.playhead = 0;
   }
 
@@ -75,7 +117,9 @@ export class Pacer {
         this.playhead = Math.max(this.playhead, this.out.now() + START_GAP);
         this.out.play(pcm, this.playhead, s.tag);
         s.tag = null;
+        s.source.startAt = Math.min(s.source.startAt, this.playhead);
         this.playhead += pcm.length / this.sampleRate;
+        s.source.endAt = this.playhead;
       }
       s.held = 0;
       if (!s.ended) return;

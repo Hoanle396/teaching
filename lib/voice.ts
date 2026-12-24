@@ -41,6 +41,8 @@ export interface Voice {
   /** Tắt là ngừng thu hẳn, đèn mic của máy cũng tắt. Ném lỗi nếu không mở được mic. */
   setMic(on: boolean): Promise<void>;
   setSound(on: boolean): void;
+  /** Tốc độ nói của thầy: 1 là bình thường. Có tác dụng từ câu kế tiếp. */
+  setTempo(tempo: number): void;
   close(): void;
 }
 
@@ -101,6 +103,7 @@ async function openBrowserVoice(h: VoiceHandlers): Promise<Voice> {
   let deafUntil = 0;
   let listening = false;
   let volume = 1;
+  let tempo = 1;
   let queue: { sentence: string; tag: number }[] = [];
 
   const rec = Ctor ? new Ctor() : null;
@@ -142,12 +145,25 @@ async function openBrowserVoice(h: VoiceHandlers): Promise<Voice> {
     }
   };
 
+  /** Chrome không đổi được âm lượng hay tốc độ của câu đang đọc, nên đọc lại từ câu đó. */
+  const reread = () => {
+    const rest = queue, wasEnded = ended;
+    if (!rest.length) return;
+    generation++;
+    pending = 0;
+    queue = [];
+    speechSynthesis.cancel();
+    rest.forEach(read);
+    ended = wasEnded;
+  };
+
   const read = ({ sentence, tag }: { sentence: string; tag: number }) => {
       const mine = generation;
       const u = new SpeechSynthesisUtterance(sentence);
       u.voice = voice;
       u.lang = "vi-VN";
       u.volume = volume;
+      u.rate = tempo;
       queue.push({ sentence, tag });
       pending++;
       ended = false;
@@ -180,19 +196,8 @@ async function openBrowserVoice(h: VoiceHandlers): Promise<Voice> {
       listening = on;
       if (on) run(); else rec?.stop();
     },
-    setSound(on) {
-      volume = on ? 1 : 0;
-      // Chrome không đổi được âm lượng câu đang đọc, nên đọc lại từ câu đó.
-      const rest = queue;
-      const wasEnded = ended;
-      if (!rest.length) return;
-      generation++;
-      pending = 0;
-      queue = [];
-      speechSynthesis.cancel();
-      rest.forEach(read);
-      ended = wasEnded;
-    },
+    setSound(on) { volume = on ? 1 : 0; reread(); },
+    setTempo(value) { tempo = value; reread(); },
     cancelSpeech() {
       generation++;
       queue = [];
@@ -272,8 +277,9 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
   let pacer: Pacer | undefined;
   let speed: number | undefined;
   const lengths = new Map<number, number>(); // độ dài ước chừng của từng câu, tính bằng giây
-  const timers = new Set<ReturnType<typeof setTimeout>>();
-  const sources = new Set<AudioBufferSourceNode>();
+  // Kèm thời điểm phát, để bỏ đúng những gì chưa phát khi đổi tốc độ nói.
+  const timers = new Map<ReturnType<typeof setTimeout>, number>();
+  const sources = new Map<AudioBufferSourceNode, number>();
   const settle = () => {
     if (stream && received && pacer?.empty && sources.size === 0) { stream = ""; h.onAudioEnd(); }
   };
@@ -293,7 +299,7 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
       onSentence(id, tag) { if (id === stream) pacer?.sentence(tag, lengths.get(tag) ?? 0); },
       onSentenceEnd(id) { if (id === stream) pacer?.endSentence(); },
       onSentenceNow(id, tag) { if (id === stream) h.onSentence(tag); },
-      onSpeed(value) { speed = value; if (pacer) pacer.rate = value; },
+      onSpeed(value) { speed = value; pacer?.serverSpeed(value); },
       onStreamDone(id) { if (id === stream) { received = true; pacer?.endSentence(); settle(); } },
       onWarning: h.onWarning,
       speaker: h.speaker,
@@ -312,7 +318,7 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
     const room = out.createMediaStreamDestination();
     teacher.connect(room);
     let micToRoom: MediaStreamAudioSourceNode | null = null;
-    cleanups.push(() => timers.forEach(clearTimeout));
+    cleanups.push(() => timers.forEach((_, t) => clearTimeout(t)));
     const speaker = out;
     pacer = new Pacer({
       now: () => speaker.currentTime,
@@ -329,11 +335,15 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
         }
         if (tag !== null) {
           const timer = setTimeout(() => { timers.delete(timer); h.onSentence(tag); }, wait);
-          timers.add(timer);
+          timers.set(timer, at);
         }
-        sources.add(node);
+        sources.set(node, at);
         node.onended = () => { sources.delete(node); settle(); };
         node.start(at);
+      },
+      drop(from) {
+        for (const [node, at] of sources) if (at >= from) { node.onended = null; node.stop(); sources.delete(node); }
+        for (const [timer, at] of timers) if (at >= from) { clearTimeout(timer); timers.delete(timer); }
       },
     }, link.playRate, speed);
     const micContext = new AudioContext({ sampleRate: MIC_RATE });
@@ -372,9 +382,9 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
         if (stream && !received) link.cancelStream(stream);
         stream = "";
         received = true;
-        for (const s of sources) { s.onended = null; s.stop(); }
+        for (const s of sources.keys()) { s.onended = null; s.stop(); }
         sources.clear();
-        timers.forEach(clearTimeout);
+        timers.forEach((_, t) => clearTimeout(t));
         timers.clear();
         lengths.clear();
         pacer?.clear();
@@ -402,6 +412,7 @@ async function openStreamingVoice(h: VoiceHandlers, connect: Connect): Promise<V
         micToRoom = out!.createMediaStreamSource(media);
         micToRoom.connect(room);
       },
+      setTempo(tempo) { pacer?.setSpeed(tempo); },
       setSound(on) { loudness!.gain.value = on ? 1 : 0; },
       close,
     };

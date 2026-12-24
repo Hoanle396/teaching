@@ -32,7 +32,7 @@ type Props = {
 };
 
 export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overheard, saved, onSave, onLeave }: Props) {
-  const { phase, chat, board, now, partial, micOn, soundOn, paused } = tutor;
+  const { phase, chat, board, now, partial, micOn, soundOn, paused, tempo, fast } = tutor;
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [captions, setCaptions] = useState(true);
@@ -86,12 +86,13 @@ export function Lesson({ tutor, problem, solving, canCutIn, inspectors, overhear
         <div className="controls">
           <button className="switch mic" aria-pressed={micOn} disabled={phase === "connecting"} onClick={() => void tutor.toggleMic()}><MicIcon on={micOn} />{micOn ? "Mic bật" : "Mic tắt"}</button>
           <button className="switch" aria-pressed={soundOn} onClick={tutor.toggleSound}><SoundIcon on={soundOn} />{soundOn ? "Loa bật" : "Loa tắt"}</button>
+          <button className="switch" aria-pressed={tempo > 1} title="Đổi tốc độ nói của thầy" onClick={tutor.nextTempo}><b>{tempo.toLocaleString("vi-VN")}×</b>Tốc độ</button>
           <button className="switch" aria-pressed={open} onClick={() => setOpen((o) => !o)}><BookIcon />Vở của em</button>
           <button className="switch stop" disabled={phase !== "speaking" && phase !== "thinking"} onClick={tutor.interrupt}><StopIcon />Dừng</button>
         </div>
         {tutor.notice && <p className="alert" role="alert">{tutor.notice}</p>}
         <div className="asks">
-          <div>{REPLIES.map((r) => <button key={r} disabled={paused} onClick={() => send(r)}>{r}</button>)}</div>
+          <div><button aria-pressed={fast} disabled={paused} onClick={tutor.toggleFast}>{fast ? "Đang dạy nhanh" : "Dạy nhanh hơn"}</button>{REPLIES.map((r) => <button key={r} disabled={paused} onClick={() => send(r)}>{r}</button>)}</div>
           <form onSubmit={(e) => { e.preventDefault(); send(message); }}>
             <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Gõ cho thầy" aria-label="Gõ cho thầy" maxLength={1000} />
             <button className="solid" disabled={!message.trim() || paused}>Gửi</button>

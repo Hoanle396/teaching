@@ -1,5 +1,6 @@
 import { claudeReply } from "./claude.ts";
 import { freeAiReply } from "./freeai.ts";
+import { hedge } from "./hedge.ts";
 import { MODELS, type ChatTurn, type ModelId, type ProblemFile, type TutorEvent } from "./tutor.ts";
 
 export type AskOptions = {
@@ -17,10 +18,15 @@ export type AskOptions = {
 /** Các ảnh đi kèm tin nhắn thứ i. */
 export const imagesFor = ({ file, work, messages }: AskOptions, i: number) => [i === 0 && file, i === messages.length - 1 && work].filter((f) => !!f);
 
+/** FreeAI thường có chữ đầu sau 2 đến 5 giây, nhưng đôi khi hơn 40 giây. */
+const HEDGE_AFTER_MS = 5000;
+
 export const isModel = (id: unknown): id is ModelId => MODELS.some((m) => m.id === id);
 
 export function ask(model: ModelId, options: AskOptions): AsyncGenerator<TutorEvent> {
-  return MODELS.find((m) => m.id === model)!.provider === "freeai" ? freeAiReply(options) : claudeReply(model, options);
+  return MODELS.find((m) => m.id === model)!.provider === "claude" ? claudeReply(model, options)
+    // Giải nháp và chép đề vốn nghĩ lâu nên không hỏi đôi.
+    : options.careful ? freeAiReply(options) : hedge((signal) => freeAiReply({ ...options, signal }), options.signal, HEDGE_AFTER_MS);
 }
 
 export async function askForText(model: ModelId, options: AskOptions): Promise<string> {

@@ -11,6 +11,7 @@ function parse(body: unknown): TutorRequest | null {
   const badImage = (f?: ProblemFile) => f !== undefined && !isImage(f);
   if (badImage(p.image) || badImage(b.work) || (p.background !== undefined && (typeof p.background !== "string" || p.background.length > 4000))) return null;
   if (p.grade !== undefined && !isGrade(p.grade)) return null;
+  if (b.fast !== undefined && typeof b.fast !== "boolean") return null;
   if (b.notes !== undefined && (!Array.isArray(b.notes) || b.notes.length > 20 || !b.notes.every((n) => typeof n === "string" && n.length <= 500))) return null;
   if (!Array.isArray(b.messages) || b.messages.length === 0 || b.messages.length > 200) return null;
   const ok = b.messages.every((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.text === "string" && m.text.trim() && m.text.length <= 8000);
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   if (rejected) return rejected;
   const input = parse(await request.json().catch(() => null));
   if (!input) return new Response("Yêu cầu không hợp lệ", { status: 400 });
-  const events = ask(input.model, { system: tutorSystem(input.problem, input.notes), messages: input.messages, file: input.problem.image, work: input.work, signal: request.signal });
+  const events = ask(input.model, { system: tutorSystem(input.problem, input.notes, input.fast), messages: input.messages, file: input.problem.image, work: input.work, signal: request.signal });
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

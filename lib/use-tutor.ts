@@ -31,6 +31,7 @@ type Options = {
   /** Lời giải nháp đang được kiểm tra; các lượt sau lượt mở đầu đợi nó để thầy không nói kết quả chưa kiểm. */
   pending?: { current: Promise<unknown> | null };
 };
+const TEMPOS = [1, 1.25, 1.5], TEMPO_KEY = "teacher-tempo", FAST_KEY = "teacher-fast";
 const PATIENCE_MS = 12_000;
 
 /** Một buổi nói chuyện với gia sư: micro, hỏi đáp, viết bảng, ngắt lời. Không có micro thì vẫn gõ chữ được. */
@@ -43,6 +44,8 @@ export function useTutor(options: Options) {
   const [now, setNow] = useState({ tag: 0, sentence: "" });
   const [micOn, setMicOn] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [tempo, setTempo] = useState(1);
+  const [fast, setFast] = useState(false);
   const [paused, setPausedState] = useState(false);
 
   const voice = useRef<Voice | null>(null);
@@ -56,7 +59,7 @@ export function useTutor(options: Options) {
   const notes = useRef<string[]>([]);
   const pausedRef = useRef(false);
   // Lựa chọn của em được giữ khi đổi bài hay nối lại.
-  const wanted = useRef({ mic: true, sound: true });
+  const wanted = useRef({ mic: true, sound: true, tempo: 1, fast: false });
   // Các callback của giọng nói sống lâu hơn một lần render nên đọc lựa chọn hiện tại qua ref.
   const current = useRef(options);
   current.current = options;
@@ -151,6 +154,7 @@ export function useTutor(options: Options) {
       if (mine !== attempt.current) { v.close(); return false; }
       voice.current = v;
       v.setSound(wanted.current.sound);
+      v.setTempo(wanted.current.tempo);
       setPhase("ready");
       if (withMic) await setMic(true);
       return mine === attempt.current;
@@ -180,6 +184,27 @@ export function useTutor(options: Options) {
   async function toggleMic() {
     wanted.current.mic = !micOn;
     if (voice.current) await setMic(!micOn); else await connect(true);
+  }
+
+  // Nhịp học là thói quen của em nên nhớ cho các buổi sau.
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(TEMPO_KEY));
+    if (TEMPOS.includes(saved)) { wanted.current.tempo = saved; setTempo(saved); }
+    wanted.current.fast = localStorage.getItem(FAST_KEY) === "1";
+    setFast(wanted.current.fast);
+  }, []);
+  function nextTempo() {
+    const next = TEMPOS[(TEMPOS.indexOf(wanted.current.tempo) + 1) % TEMPOS.length];
+    wanted.current.tempo = next;
+    setTempo(next);
+    localStorage.setItem(TEMPO_KEY, String(next));
+    voice.current?.setTempo(next);
+  }
+  function toggleFast() {
+    const next = (wanted.current.fast = !wanted.current.fast);
+    setFast(next);
+    localStorage.setItem(FAST_KEY, next ? "1" : "0");
+    if (chat.length) void ask(next ? "Em muốn học nhanh hơn, thầy đi thẳng vào ý chính nhé." : "Thầy giảng kỹ lại như bình thường nhé.");
   }
 
   function toggleSound() {
@@ -256,7 +281,7 @@ export function useTutor(options: Options) {
     try {
       const res = await fetch("/api/tutor", {
         method: "POST", signal: t.abort.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ problem: { ...lesson, image }, model: current.current.model, messages: history.current, work, notes: notes.current }),
+        body: JSON.stringify({ problem: { ...lesson, image }, model: current.current.model, messages: history.current, work, notes: notes.current, fast: wanted.current.fast }),
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? `Máy chủ trả về lỗi ${res.status}.`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -304,8 +329,8 @@ export function useTutor(options: Options) {
   }
 
   return {
-    phase, notice, setNotice, partial, chat, board, now, micOn, soundOn, paused,
-    connect, disconnect, open, toggleMic, toggleSound, setPaused, interrupt, reset, restore, ask, readAloud,
+    phase, notice, setNotice, partial, chat, board, now, micOn, soundOn, paused, tempo, fast,
+    connect, disconnect, open, toggleMic, toggleSound, nextTempo, toggleFast, setPaused, interrupt, reset, restore, ask, readAloud,
     addNote: (note: string) => { notes.current = [...notes.current.slice(-9), note]; },
     history: () => history.current,
     level: () => voice.current?.level() ?? 0,

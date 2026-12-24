@@ -18,7 +18,7 @@ export function Shell({ tab, due = 0, slim = false, onGo, onSettings, children }
   return (
     <div className={slim ? "app shell slim" : "app shell"}>
       <aside className="rail">
-        <a className="brand" href="/"><Teacher phase="off" listening={false} level={still} /><b>Thầy Toán</b></a>
+        <a className="brand" href="/"><Teacher phase="off" listening={false} level={still} /><b>Thầy Hoàn</b></a>
         <nav aria-label="Mục chính">{TABS.map((t) => (
           <a key={t.id} href={`/#${t.id}`} aria-current={tab === t.id ? "page" : undefined} title={t.label} onClick={(e) => { if (onGo) { e.preventDefault(); onGo(t.id); } }}>
             {t.icon}<span>{t.label}</span>{t.id === "so-loi-sai" && due > 0 && <em aria-label={`${due} câu tới hạn`}>{due}</em>}

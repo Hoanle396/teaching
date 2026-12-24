@@ -1,4 +1,4 @@
-# Thầy Toán: gia sư Toán lớp 9 đến 12
+# Thầy Hoàn: gia sư Toán lớp 9 đến 12
 
 - `/`: bốn việc chính.
   - **Giải đề:** gửi ảnh, PDF, chữ viết tay hoặc gõ; tách câu, nhận dạng bài; lời giải từng bước có lí do và cách làm nhanh; chấm bài làm theo từng dòng; chỉ dùng kiến thức đúng lớp (`lib/grades.ts`).

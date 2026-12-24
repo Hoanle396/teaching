@@ -19,7 +19,10 @@ export const SPEAKERS = [
   { id: "Quốc Tuấn", label: "Thầy Tuấn, miền Bắc" },
   { id: "Quang Sơn", label: "Thầy Sơn, miền Trung" },
   { id: "Minh Triết", label: "Thầy Triết, miền Nam" },
+  { id: "Giọng của tôi", label: "Giọng của tôi" },
 ] as const;
+/** Giọng nhân bản từ bản ghi của người dùng; chỉ có sau khi đã ghi. */
+export const MY_VOICE = "Giọng của tôi";
 export type SpeakerId = (typeof SPEAKERS)[number]["id"];
 
 /** Mới mở thì mic tắt, loa bật. */
@@ -398,14 +401,14 @@ type LocalMessage = { partial?: string; final?: string; endMs?: number; done?: s
 const STREAM_ID_BYTES = 36;
 
 /** Giọng nạp mất chừng 10 giây sau khi chạy `pnpm dev`, nên đợi thay vì báo lỗi ngay. */
-async function openLocalSocket(): Promise<WebSocket> {
+export async function openLocalSocket(patience = 14): Promise<WebSocket> {
   for (let tries = 0; ; tries++) {
     const ws = new WebSocket("ws://127.0.0.1:8765");
     try {
       await opened(ws, "Giọng nói trên máy chưa chạy. Dừng `pnpm dev` rồi chạy lại, hoặc đổi giọng trong Cài đặt.");
       return ws;
     } catch (error) {
-      if (tries >= 14) throw error;
+      if (tries >= patience) throw error;
       await new Promise((r) => setTimeout(r, 1000));
     }
   }

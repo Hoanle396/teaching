@@ -11,11 +11,13 @@ import type { SessionRow } from "../lib/store";
 import { post, saveGrade, studentGrade, studentId, studentName } from "../lib/student";
 import { MAX_STATEMENT, MODELS, type LessonProblem, type ModelId, type ProblemCheck, type ProblemFile, type Question } from "../lib/tutor";
 import { useTutor } from "../lib/use-tutor";
-import { ENGINES, SPEAKERS, unlockSpeech, type EngineId, type SpeakerId } from "../lib/voice";
+import { hasMyVoice } from "../lib/my-voice";
+import { ENGINES, MY_VOICE, SPEAKERS, unlockSpeech, type EngineId, type SpeakerId } from "../lib/voice";
 import { Exam, newPaper, toLesson, type Paper } from "./ui/exam";
 import { Home, type Me } from "./ui/home";
 import { Lesson } from "./ui/lesson";
 import { MathText } from "./ui/math";
+import { MyVoice } from "./ui/my-voice";
 import { Head, Shell, TABS, type Tab } from "./ui/shell";
 import { SolutionView } from "./ui/solution";
 
@@ -23,7 +25,7 @@ type Step = "home" | "choose" | "solution" | "lesson" | "exam";
 type Solved = { steps: Solution; solution: string; check: ProblemCheck };
 
 const OPENING = "Thầy giảng bài này cho em với.";
-const PREVIEW = "Chào em, thầy là gia sư Toán của em. Mình cùng tính tích phân từ 0 đến 1 nhé.";
+const PREVIEW = "Chào em, thầy là thầy Hoàn, gia sư Toán của em. Mình cùng tính tích phân từ 0 đến 1 nhé.";
 const SPEAKER_KEY = "teacher-speaker", PAPER_KEY = "teacher-paper-2";
 
 function load<T>(key: string): T | null {
@@ -45,6 +47,7 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
   const [model, setModel] = useState<ModelId>(models[0] ?? "auto/chat:free");
   const [engine, setEngine] = useState<EngineId>(engines[0]);
   const [speaker, setSpeaker] = useState<SpeakerId>(SPEAKERS[0].id);
+  const [mine, setMine] = useState(false);
   const [questions, setQuestions] = useState<(Question & { image?: ProblemFile })[]>([]);
   const [picked, setPicked] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -289,6 +292,11 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
     setStep(back);
   }
 
+  function speakAs(id: SpeakerId) {
+    setSpeaker(id);
+    localStorage.setItem(SPEAKER_KEY, id);
+  }
+
   async function preview() {
     if (engine === "browser") unlockSpeech();
     if (phase === "off" && !(await tutor.connect(false))) return;
@@ -304,8 +312,9 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
         </label>
         <p>{ENGINES.find((x) => x.id === engine)!.privacy}</p>
         {engine === "local" && <label>Người đọc
-          <select value={speaker} onChange={(e) => { setSpeaker(e.target.value as SpeakerId); localStorage.setItem(SPEAKER_KEY, e.target.value); }}>{SPEAKERS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          <select value={speaker} onChange={(e) => speakAs(e.target.value as SpeakerId)}>{SPEAKERS.filter((x) => mine || x.id !== MY_VOICE || speaker === MY_VOICE).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         </label>}
+        {engine === "local" && <MyVoice exists={mine} onChange={(exists) => { setMine(exists); speakAs(exists ? MY_VOICE : SPEAKERS[0].id); }} />}
         {engine === "browser" && <p>Giọng thầy tùy theo máy của em. Muốn giọng nam tự nhiên thì mở trang này bằng Microsoft Edge trên máy tính.</p>}
         <button type="button" disabled={phase === "connecting" || phase === "thinking"} onClick={() => void preview()}>{phase === "connecting" ? "Đang mở giọng" : "Nghe thử"}</button>
         {step !== "lesson" && tutor.notice && <p className="alert" role="alert">{tutor.notice}</p>}
@@ -317,7 +326,10 @@ export function Study({ models, engines }: { models: ModelId[]; engines: EngineI
       </form>
     </dialog>
   );
-  const openSettings = () => settings.current?.showModal();
+  const openSettings = () => {
+    settings.current?.showModal();
+    if (engine === "local") hasMyVoice().then(setMine).catch(() => {});
+  };
 
   const due = me?.mistakes.filter((m) => m.due <= Date.now()).length ?? 0;
   const frame = (content: React.ReactNode, slim = false) => <Shell tab={step === "exam" ? "luyen-de" : step === "home" ? tab : "hom-nay"} due={due} slim={slim} onGo={go} onSettings={openSettings}>{content}{dialog}</Shell>;

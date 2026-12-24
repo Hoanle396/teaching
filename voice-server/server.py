@@ -1,9 +1,11 @@
 """Nghe và nói tiếng Việt ngay trên máy, chỉ phục vụ trang phòng thử ở cùng máy.
 
-Nhận: khung nhị phân là micro PCM16 16 kHz; JSON {speak, id, voice, tag}, {end: id}, {cancel: id}.
-Gửi: JSON {partial}, {final, endMs}, {sentence: tag, id} ngay trước âm thanh của câu đó, {done: id}, {warning}; khung nhị phân là 36 byte id + PCM16 48 kHz.
+Nhận: khung nhị phân là micro PCM16 16 kHz; JSON {speak, id, voice, tag}, {end: id}, {cancel: id},
+{enroll: PCM16 48 kHz dạng base64}, {forget: true}.
+Gửi: JSON {mine: có giọng riêng chưa} khi vừa nối, {enrolled: true} hoặc {enrollError} sau khi ghi giọng, {partial}, {final, endMs}, {sentence: tag, id} ngay trước âm thanh của câu đó, {done: id}, {warning}; khung nhị phân là 36 byte id + PCM16 48 kHz.
 """
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -16,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
+import soundfile
 from vieneu import Vieneu
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
@@ -25,6 +28,8 @@ WINDOW = 512
 PORT = int(os.environ.get("VOICE_PORT", "8765"))
 VOICES = {"Xuân Vĩnh", "Quốc Tuấn", "Quang Sơn", "Minh Triết"}  # khớp SPEAKERS trong lib/voice.ts
 DEFAULT_VOICE = "Xuân Vĩnh"
+MINE = "Giọng của tôi"
+MINE_FILE = Path(os.environ.get("DATA_DIR", Path(__file__).parent.parent / "data")) / "voice" / "giong-cua-toi.wav"
 END_SILENCE = 0.6  # giây im lặng để coi là em nói xong
 PARTIAL_EVERY = int(0.3 * RATE)
 LOOKBACK = int(0.5 * RATE)  # phần đầu câu trước khi bộ dò tiếng nói kịp nhận ra
@@ -151,6 +156,51 @@ class Speaker:
                     await self.ws.send(json.dumps({"warning": "Không đọc được một câu."}))
 
 
+class MyVoice:
+    """Một giọng riêng nhân bản từ đoạn ghi âm ngắn, lưu trên máy này để lần sau mở lại vẫn còn."""
+
+    def __init__(self, tts: Vieneu):
+        self.tts, self.ready = tts, False
+        if MINE_FILE.exists():
+            try:
+                tts.add_voice(MINE, MINE_FILE)
+                self.ready = True
+            except Exception as error:
+                print(f"Không nạp được giọng riêng: {error!r}", flush=True)
+
+    def enroll(self, encoded: str) -> None:
+        samples = np.frombuffer(base64.b64decode(encoded, validate=True), "<i2").astype(np.float32) / 32768
+        seconds = len(samples) / 48000
+        if not 3 <= seconds <= 15:
+            raise ValueError("Đoạn ghi cần dài từ 3 đến 15 giây.")
+        # Đo ở các đoạn to nhất để khoảng lặng giữa câu không làm giọng bị coi là nhỏ.
+        frames = samples[: len(samples) // 2400 * 2400].reshape(-1, 2400)
+        if np.quantile(np.sqrt((frames**2).mean(axis=1)), 0.8) < 0.01:
+            raise ValueError("Giọng ghi được quá nhỏ. Bạn nói gần mic hơn rồi ghi lại.")
+        MINE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        fresh = MINE_FILE.with_suffix(".moi.wav")
+        soundfile.write(fresh, samples, 48000, subtype="PCM_16")
+        try:
+            # Thử trọn một câu trước khi thay giọng cũ, để bản ghi hỏng không làm mất giọng đang dùng.
+            sample = self.tts.encode_reference(fresh)
+            if sample is None:
+                raise ValueError("Không nhận ra giọng nói trong đoạn ghi.")
+            if self.ready:
+                self.tts.remove_voice(MINE)
+                self.ready = False
+            self.tts.add_voice(MINE, fresh)
+            self.ready = True
+            fresh.replace(MINE_FILE)
+        finally:
+            fresh.unlink(missing_ok=True)
+
+    def forget(self) -> None:
+        if self.ready:
+            self.tts.remove_voice(MINE)
+        self.ready = False
+        MINE_FILE.unlink(missing_ok=True)
+
+
 async def main() -> None:
     ensure_models()
     print("Đang nạp giọng, lần đầu cần tải khoảng vài trăm MB...", flush=True)
@@ -158,6 +208,7 @@ async def main() -> None:
     tts = Vieneu()
     for _ in tts.infer_stream("Xin chào.", voice=DEFAULT_VOICE):
         pass
+    mine = MyVoice(tts)
     speak_pool, listen_pool = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
     loop = asyncio.get_running_loop()
 
@@ -167,6 +218,7 @@ async def main() -> None:
         speaking = asyncio.create_task(speaker.run())
         active: set[str] = set()
         try:
+            await ws.send(json.dumps({"mine": mine.ready}))
             async for message in ws:
                 if isinstance(message, bytes):
                     for event in await loop.run_in_executor(listen_pool, listener.feed, message):
@@ -175,7 +227,20 @@ async def main() -> None:
                 data = json.loads(message)
                 if "speak" in data:
                     active.add(data["id"])
-                    speaker.queue.put_nowait((data["id"], data["speak"], data["voice"] if data.get("voice") in VOICES else DEFAULT_VOICE, int(data.get("tag", 0))))
+                    voice = data.get("voice")
+                    known = voice in VOICES or (voice == MINE and mine.ready)
+                    speaker.queue.put_nowait((data["id"], data["speak"], voice if known else DEFAULT_VOICE, int(data.get("tag", 0))))
+                elif "enroll" in data:
+                    # Chạy chung luồng với việc đọc vì hai việc dùng cùng một mô hình.
+                    try:
+                        await loop.run_in_executor(speak_pool, mine.enroll, data["enroll"])
+                        await ws.send(json.dumps({"enrolled": True}))
+                    except Exception as error:
+                        print(f"Không tạo được giọng riêng: {error!r}", flush=True)
+                        await ws.send(json.dumps({"enrollError": str(error) if type(error) is ValueError else "Không tạo được giọng từ đoạn ghi này."}))
+                elif "forget" in data:
+                    await loop.run_in_executor(speak_pool, mine.forget)
+                    await ws.send(json.dumps({"mine": False}))
                 elif "end" in data:
                     speaker.queue.put_nowait((data["end"], None, "", 0))
                 elif "cancel" in data:
@@ -188,7 +253,7 @@ async def main() -> None:
 
     # Chỉ nhận trang chạy trên chính máy này; trang web lạ không mở được micro hay loa qua đây.
     local_page = re.compile(r"http://(localhost|127\.0\.0\.1)(:\d+)?")
-    async with serve(handle, "127.0.0.1", PORT, origins=[local_page], max_size=1_000_000):
+    async with serve(handle, "127.0.0.1", PORT, origins=[local_page], max_size=3_000_000):
         print("Sẵn sàng. Mở phòng thử và chọn giọng “Trên máy này”.", flush=True)
         await asyncio.Future()
 

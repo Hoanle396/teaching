@@ -111,6 +111,7 @@
 
   /* ---------- Hộp thoại, lời thoại ---------- */
   .sheet-dialog { border: 0; border-radius: 22px; padding: 26px; width: min(480px, calc(100vw - 28px)); max-height: 86dvh; color: var(--ink); } .sheet-dialog.wide { width: min(780px, calc(100vw - 28px)); } .sheet-dialog::backdrop { background: #0f1d5099; } .sheet-dialog form { display: grid; gap: 13px; } .sheet-dialog h2 { margin: 0; } .sheet-dialog label { display: grid; gap: 6px; font-weight: 600; } .sheet-dialog form p:not(.alert) { margin: -4px 0 6px; font-size: .92rem; color: var(--muted); }
+  .my-voice { display: grid; gap: 12px; margin: 0; padding: 16px; border: 1.5px solid var(--line); border-radius: var(--r); min-width: 0; } .my-voice legend { padding: 0 6px; font-weight: 700; } .my-voice blockquote { margin: 0; padding: 13px 15px; border-radius: var(--r); background: var(--tint); font-size: 1.06rem; font-weight: 500; line-height: 1.6; } .my-voice audio { width: 100%; } .my-voice .stop { background: var(--red); border-color: var(--red); color: #fff; } .sheet-dialog form .my-voice p { margin: 0; } .sheet-dialog form .voice-note { color: var(--blue-deep); font-weight: 600; font-size: 1rem; }
   .talk { display: grid; gap: 12px; align-content: start; } .talk p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; } .talk .user { justify-self: end; max-width: 86%; padding: 9px 15px; border-radius: 14px 14px 4px 14px; background: var(--tint); } .sheet-dialog .talk { max-height: 62dvh; overflow-y: auto; margin-bottom: 18px; }
 
   /* ---------- Vào lớp, báo cáo, thanh tra ---------- */

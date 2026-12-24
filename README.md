@@ -54,6 +54,7 @@ docker compose logs -f voice # đợi dòng "Sẵn sàng" thì thầy mới nói
   ```
 
   Bắt buộc có HTTPS, nếu không trình duyệt chặn mic và không giữ được mã vào lớp. Đổi cổng bằng `HTTP_PORT`; nginx nằm ở máy hoặc container khác thì đặt `HTTP_BIND=0.0.0.0`.
+- **Giọng nói chậm hay bị giật:** xem `docker compose logs voice | grep "Tốc độ"`. Từ 1,2 trở lên thì nói liền mạch; dưới 1 thì thầy phải nghỉ giữa các câu, và cần thêm CPU. Chỉ đặt `VOICE_PRECISION=int8` trên CPU có VNNI, CPU cũ sẽ đọc méo tiếng.
 - Dữ liệu nằm trong volume `thay-hoan_lop-hoc` và `thay-hoan_giong-rieng`. `docker compose down` giữ nguyên, thêm `-v` là xóa hết.
 - Mang dữ liệu đang có sang Docker: `docker compose cp data/. web:/app/data` rồi `docker compose exec -u root web chown -R node:node /app/data`.
 

@@ -222,7 +222,11 @@ export function useTutor(options: Options) {
     setNotice("");
     setPhase("thinking");
     // Soniox đóng luồng đọc nếu đợi chữ quá vài giây, nên không đọc trước được.
-    if (lead && current.current.engine !== "soniox") say(lead);
+    if (lead && current.current.engine !== "soniox") {
+      // Đọc từng câu, để máy chủ chậm vẫn chào được ngay thay vì đợi gom cả đề bài.
+      const opening = new BeatSplitter();
+      for (const beat of [...opening.push(lead), ...opening.flush()]) if ("say" in beat) say(beat.say);
+    }
 
     if (history.current.length > 1 && current.current.pending?.current) {
       await Promise.race([current.current.pending.current, new Promise((r) => setTimeout(r, PATIENCE_MS))]);

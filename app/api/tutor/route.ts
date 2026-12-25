@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   if (rejected) return rejected;
   const input = parse(await request.json().catch(() => null));
   if (!input) return new Response("Yêu cầu không hợp lệ", { status: 400 });
-  const events = ask(input.model, { system: tutorSystem(input.problem, input.notes, input.fast), messages: input.messages, file: input.problem.image, work: input.work, signal: request.signal });
+  const events = ask(input.model, { system: tutorSystem(input), messages: input.messages, file: input.problem.image, work: input.work, signal: request.signal });
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({

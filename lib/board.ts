@@ -36,7 +36,7 @@ export const BOARD_PROMPT = `Em nhìn lên một tấm bảng trong lúc nghe th
   trung bình, phương sai, độ lệch chuẩn; mẫu ghép nhóm thì lấy giá trị đại diện, rồi đến tần số: <<casio: thongke | 1;3;5 | 3;5;2>>
 Hễ em hỏi cách bấm máy và bài hợp một mẫu trên thì dùng lệnh casio NGAY trong lượt đó với số liệu của đề, không bắt em tính tay trước. Khi em không hỏi thì chỉ gợi ý bấm máy để kiểm tra lại sau khi em đã hiểu cách làm. Đừng tự đọc tên phím vì phím đã hiện trên bảng; nói ngắn gọn máy đang tính gì và đọc kết quả thế nào. Chỉ khi không mẫu nào hợp mới nói là thầy chưa có hướng dẫn. Em dùng máy khác fx-580VN X thì nhắc là phím có thể khác.
 Trong casio, dothi và bbt viết hàm kiểu máy tính: x^2, 3*x, sqrt(x), ln(x), e^x, sin(x).
-Mỗi lượt viết từ một đến ba dòng, chỉ những gì thầy đang nói tới; đừng viết trước bước em chưa làm. Khi hình giúp em hiểu nhanh hơn lời (diện tích, cực trị, vị trí trong không gian) thì hãy vẽ. Phương trình mặt phẳng, mặt cầu, hàm số đem vẽ phải lấy đúng từ đề hoặc từ lời giải của thầy, không tự nhẩm. Đừng nói "thầy viết lên bảng" cho mỗi lệnh.`;
+Mỗi lượt viết từ một đến ba dòng, dòng nào đặt ngay trước câu nói về dòng đó chứ đừng dồn xuống cuối lượt; đừng viết trước bước chưa giảng. Dòng đã có trên bảng thì chỉ nhắc tới, đừng viết lại. Khi hình giúp em hiểu nhanh hơn lời (diện tích, cực trị, vị trí trong không gian) thì hãy vẽ. Phương trình mặt phẳng, mặt cầu, hàm số đem vẽ phải lấy đúng từ đề hoặc từ lời giải của thầy, không tự nhẩm. Đừng nói "thầy viết lên bảng" cho mỗi lệnh.`;
 
 const num = (s: string) => {
   const v = parseExpr(s).value({});

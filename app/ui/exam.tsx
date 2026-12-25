@@ -21,7 +21,7 @@ export function toLesson(q: ExamQuestion, r: Response, background?: string) {
   const list = q.part === 1 ? q.options.map((o, i) => `${letter(i)}. ${o}`).join("\n") : q.part === 2 ? q.claims.map((c, i) => `${"abcd"[i]}) ${c.text}`).join("\n") : "";
   const right = q.part === 1 ? `${letter(q.answer)}, tức ${q.options[q.answer]}` : q.part === 2 ? q.claims.map((c, i) => `${"abcd"[i]} ${c.truth ? "đúng" : "sai"}`).join(", ") : `$${vi(q.answer)}$`;
   const mine = !answered(q, r) && !Array.isArray(r) ? "bỏ trống" : q.part === 1 ? `${letter(r as number)}, tức ${q.options[r as number]}` : q.part === 2 ? q.claims.map((_, i) => { const v = (r as (boolean | null)[])[i]; return `${"abcd"[i]} ${v === true ? "đúng" : v === false ? "sai" : "bỏ trống"}`; }).join(", ") : String(r);
-  return { statement: [q.statement, list].filter(Boolean).join("\n"), solution: `${right}. ${q.solution}`, verified: true, background: background ?? `Em vừa làm câu này trong bài luyện và trả lời: ${mine}. Hãy bắt đầu từ chỗ em nghĩ khác đáp án, hỏi xem em đã làm thế nào.` };
+  return { statement: [q.statement, list].filter(Boolean).join("\n"), solution: `${right}. ${q.solution}`, verified: true, background: background ?? `Em vừa làm câu này trong bài luyện và trả lời: ${mine}. Nếu em trả lời khác đáp án thì lượt đầu nói vì sao câu trả lời đó sai, rồi giảng cách làm đúng.` };
 }
 
 export function Exam({ paper, onChange, onDone, onTeach, onSimilar, onExit }: {

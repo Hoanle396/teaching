@@ -2,7 +2,7 @@
 
 - `/`: bốn việc chính.
   - **Giải đề:** gửi ảnh, PDF, chữ viết tay hoặc gõ; tách câu, nhận dạng bài; lời giải từng bước có lí do và cách làm nhanh; chấm bài làm theo từng dòng; chỉ dùng kiến thức đúng lớp (`lib/grades.ts`).
-  - **Dạy:** kiểm tra đầu vào, lộ trình theo kỳ thi và điểm mục tiêu; giảng bằng lời trên bảng, hỏi ngược lại em.
+  - **Dạy:** kiểm tra đầu vào, lộ trình theo kỳ thi và điểm mục tiêu; giảng từng bước bằng lời trên bảng, cuối mỗi bước chỉ hỏi em hiểu chưa.
   - **Luyện đề:** tốt nghiệp THPT, vào lớp 10, HSA phần Toán; câu tương tự; sổ lỗi sai nhắc lại sau 1, 3, 7, 16 ngày.
   - **Theo dõi:** bản đồ mạnh yếu theo chủ đề; báo cáo tuần cho phụ huynh ở `/bao-cao`.
 - `/thanh-tra`: xem các buổi học, dự giờ, nghe trực tiếp, dặn riêng thầy, tạm dừng, đọc nhận xét sau buổi.

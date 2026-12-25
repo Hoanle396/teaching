@@ -157,7 +157,7 @@ export function Study({ models, engines, mayEnroll }: { models: ModelId[]; engin
     if (!mine.signal.aborted) setOpening((o) => ({ n: o.n + 1, ...first }));
   }
   const start = (next: LessonProblem, from: Step, question = OPENING) => enter(next, from, crypto.randomUUID(), { text: question, lead: question === OPENING ? greeting(next.statement) : "Được, thầy trò mình xem chỗ này nhé." });
-  const resume = (s: SessionRow) => enter(s.data.problem, "home", s.id, { text: "Em quay lại học tiếp bài này. Thầy nhắc lại ngắn gọn mình đang ở đâu nhé.", lead: "Chào em, mình học tiếp nhé." }, () => tutor.restore(s.data));
+  const resume = (s: SessionRow) => enter(s.data.problem, "home", s.id, { text: "Em quay lại học tiếp bài này. Thầy nhắc một câu mình đang ở đâu rồi giảng tiếp nhé.", lead: "Chào em, mình học tiếp nhé." }, () => tutor.restore(s.data));
 
   const solveApi = (statement: string, level: Grade, image: ProblemFile | undefined, signal: AbortSignal) =>
     post<Solved>("/api/solve", { statement, model, grade: level, image: image ?? drawProblem(statement) }, { signal });
@@ -344,7 +344,7 @@ export function Study({ models, engines, mayEnroll }: { models: ModelId[]; engin
       onBack={() => { job.current?.abort(); setError(""); setStep(questions.length ? "choose" : "home"); }} onRetry={() => void explain(statement, image)}
       onLearn={() => void start(problem, "solution")}
       onAsk={(x, n) => void start({ ...problem, background: `Em đang đọc lời giải và dừng ở bước ${n}: "${x.title}". Nội dung bước: ${x.why} ${x.work}. Giải thích đúng bước này trước.`.slice(0, 3900) }, "solution", `Em chưa hiểu bước ${n}, "${x.title}". Thầy giải thích giúp em.`)}
-      onAskMark={(line, why) => void start({ ...problem, background: `Thầy vừa chấm bài em. Dòng "${line}" chưa đúng: ${why}. Giúp em tự tìm ra lỗi ở dòng này.`.slice(0, 3900) }, "solution", `Dòng này của em sai ở đâu vậy thầy: ${line}`)}
+      onAskMark={(line, why) => void start({ ...problem, background: `Thầy vừa chấm bài em. Dòng "${line}" chưa đúng: ${why}. Nói rõ dòng này sai ở đâu và sửa lại cho em.`.slice(0, 3900) }, "solution", `Dòng này của em sai ở đâu vậy thầy: ${line}`)}
       onSimilar={() => void another()} onSave={() => void note()} onGrade={(work) => void mark(work)} />);
   }
 
@@ -386,6 +386,6 @@ export function Study({ models, engines, mayEnroll }: { models: ModelId[]; engin
         onPlacement={(kind: ExamKind) => { if (drop()) openPaper(newPaper("placement", kind, placementRefs(kind, seed()))); }}
         onPractice={(kind: ExamKind, topics: Topic[]) => { if (drop()) openPaper(newPaper("practice", kind, practiceRefs(kind, seed(), topics))); }}
         onReview={(kind: ExamKind, due: Mistake[]) => { if (drop()) openPaper(newPaper("review", kind, due.flatMap((m) => (m.source.kind === "bank" ? [similar(m.source)] : [])).slice(0, 10))); }}
-        onTopic={(kind: ExamKind, topic: Topic) => void start({ ...toLesson(makeQuestion(practiceRefs(kind, seed(), [topic], 1)[0]), undefined, `Em muốn học lại chủ đề "${topic}" từ đầu; đề trên chỉ là ví dụ để dẫn dắt. Hỏi em một câu ngắn xem em nhớ gì về chủ đề, giảng ý chính bằng hình hoặc ví dụ dễ hiểu, rồi mới cùng em làm ví dụ.`), grade: EXAMS[kind].grade }, "home", `Thầy dạy lại cho em phần ${topic.toLowerCase()} với.`)}
+        onTopic={(kind: ExamKind, topic: Topic) => void start({ ...toLesson(makeQuestion(practiceRefs(kind, seed(), [topic], 1)[0]), undefined, `Em muốn học lại chủ đề "${topic}" từ đầu; đề trên chỉ là ví dụ để dẫn dắt. Giảng ý chính của chủ đề bằng hình hoặc ví dụ dễ hiểu trước, rồi mới giảng ví dụ này.`), grade: EXAMS[kind].grade }, "home", `Thầy dạy lại cho em phần ${topic.toLowerCase()} với.`)}
         onContinuePaper={() => setStep("exam")} />);
 }

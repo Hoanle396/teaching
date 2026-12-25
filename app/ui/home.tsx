@@ -80,7 +80,7 @@ export function Home(p: Props) {
     await p.reload();
   }
   const own = (m: Mistake): LessonProblem | null => m.source.kind !== "own" ? null : { statement: m.source.statement, solution: m.source.solution, verified: false, check: m.source.check === "ok" ? "ok" : "none", grade,
-    background: "Em từng vướng bài này và hôm nay ôn lại. Đừng giảng lại từ đầu: hỏi em còn nhớ hướng làm không, để em tự nói từng bước, chỉ gỡ chỗ em quên." };
+    background: "Em từng vướng bài này và hôm nay ôn lại. Giảng gọn các bước chính và nhấn vào chỗ dễ nhầm." };
 
   const bar = (t: Topic) => { const r = rate(t), low = r && r.right / r.total < 0.6; return <><i className="meter"><b style={{ width: `${r ? Math.max(4, (r.right / r.total) * 100) : 0}%` }} className={low ? "low" : ""} /></i><small>{r ? `${r.right}/${r.total}` : "Chưa làm"}</small></>; };
   const strengths = <section className="card"><h2>Mạnh, yếu theo chủ đề</h2><ul className="topics read">{EXAMS[exam].topics.map((t) => <li key={t}><span>{t}</span>{bar(t)}</li>)}</ul></section>;

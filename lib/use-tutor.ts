@@ -5,7 +5,7 @@ import { BeatSplitter, formulasIn, spokenOnly, type Beat, type BoardItem } from 
 import { drawProblem } from "./problem-file";
 import { toSpeech } from "./spoken-math";
 import { MODELS, normalizeMath, type ChatTurn, type LessonProblem, type ModelId, type ProblemFile, type TutorEvent } from "./tutor";
-import { openVoice, SPEAKERS, type EngineId, type SpeakerId, type Voice } from "./voice";
+import { isNod, openVoice, SPEAKERS, type EngineId, type SpeakerId, type Voice } from "./voice";
 
 export type Phase = "off" | "connecting" | "ready" | "thinking" | "speaking";
 export type TurnTiming = { servedBy?: string; heardMs: number; sentenceMs: number; voiceMs: number; totalMs: number };
@@ -126,11 +126,14 @@ export function useTutor(options: Options) {
         onPartial(text) {
           setPartial(text);
           // Một tiếng "ừ" hay tiếng động ngắn chưa phải ngắt lời.
-          if (speaking.current && voice.current?.canBargeIn && text.split(/\s+/).length >= 2) interrupt();
+          if (speaking.current && voice.current?.canBargeIn && text.split(/\s+/).length >= 2 && !isNod(text)) interrupt();
         },
         onUtterance(text, speechEndedAt) {
           setPartial("");
-          if (!current.current.onHeard?.(text)) void ask(text, { speechEndedAt });
+          if (current.current.onHeard?.(text)) return;
+          // Em "dạ" lúc thầy đang nghĩ hay đang giảng mà cũng mở lượt mới thì thầy bị cắt ngang và phải giảng lại.
+          if ((turn.current || speaking.current) && isNod(text)) return;
+          void ask(text, { speechEndedAt });
         },
         onSentence: reach,
         onAudioStart(at) {

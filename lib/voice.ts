@@ -46,6 +46,10 @@ export interface Voice {
   close(): void;
 }
 
+const NODS = new Set(["dạ", "vâng", "ừ", "ừm", "ừa", "ờ", "ờm", "à", "ạ"]);
+/** Tiếng đệm khi em đang nghe theo, như "dạ" hay "vâng ạ". "Rồi" và "hiểu rồi" là câu trả lời nên không tính. */
+export const isNod = (text: string) => text.normalize("NFC").toLowerCase().split(/[\s.,!]+/).filter(Boolean).every((word) => NODS.has(word));
+
 export type EngineId = "local" | "browser" | "soniox";
 export const ENGINES: { id: EngineId; label: string; privacy: string }[] = [
   { id: "local", label: "Giọng của thầy (miễn phí)", privacy: "Giọng nói được xử lý ngay trên máy đang chạy app, không gửi cho bên thứ ba." },

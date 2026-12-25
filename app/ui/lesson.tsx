@@ -10,7 +10,7 @@ import { Steps } from "./solution";
 import { Notebook } from "./notebook";
 import { Teacher } from "./teacher";
 
-const REPLIES = ["Em chưa hiểu", "Gợi ý thêm cho em", "Vẽ hình cho em xem", "Chỉ em bấm máy Casio", "Cho em bài tương tự"];
+const REPLIES = ["Em hiểu rồi", "Em chưa hiểu", "Vẽ hình cho em xem", "Chỉ em bấm máy Casio", "Cho em bài tương tự"];
 const CHECKS = {
   verified: "Đáp án đã kiểm chứng",
   ok: "Máy tính đã kiểm tra lại các phép tính chính",
